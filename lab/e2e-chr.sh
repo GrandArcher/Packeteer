@@ -12,6 +12,11 @@
 #   - drops the route on flip-back, SIGTERM, a frozen process (hold timer),
 #     and SIGKILL. Graceful restart stays off.
 #
+# Then the offload community (#740): lab/chr/offload.rsc applies cleanly,
+# the community is visible on a lab iBGP route and never reaches an eBGP
+# peer. The suppress-hw-offload flag flip is not asserted: CHR has no
+# switch chip, and RouterOS 7.21+ hides the attribute without one.
+#
 # Then the read-only router check (#637): Packeteer in observe with
 # preflight.router_check type routeros, logged in as a read-group user made
 # for this run, passes import_filter on the chains lab/chr/offload.rsc
