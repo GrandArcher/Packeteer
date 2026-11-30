@@ -14,10 +14,10 @@
 #
 # Then the read-only router check (#637): Packeteer in observe with
 # preflight.router_check type routeros, logged in as a read-group user made
-# for this run, passes import_filter on edge.rsc and fails it with the fix
-# once an eBGP connection's output chain lacks the reject. The router's
-# /export is the same before and after each read, and the login is in no
-# API answer or log line.
+# for this run, passes import_filter on the chains lab/chr/offload.rsc
+# left and fails it with the fix once an eBGP connection's output chain
+# lacks the reject. The router's /export is the same before and after
+# each read, and the login is in no API answer or log line.
 #
 # Then the read-only L3HW reader (#736) against the same CHR as a user of
 # a read,api,rest-api,!sensitive,!write,!policy group: the CHR has no switch
@@ -580,9 +580,11 @@ pk_start
 api_up() { curl -fsS -m 2 -u "lab:$http_pw" "http://${pk_http}/healthz" >/dev/null 2>&1; }
 wait_for "Packeteer API (router check)" 60 api_up
 
+# The chains are the ones lab/chr/offload.rsc left above: its 64512:777
+# reject comes first in ebgp-out, so the 64512:666 reject is rule 2.
 check_filter good pass 'Read from the router (routeros, read-only commands)' \
 	'Import from Packeteer 192.0.2.10 (connection packeteer): chain packeteer-in accepts only routes with 64512:666.' \
-	'Export to eBGP connection collector: chain ebgp-out rejects 64512:666 at rule 1, before any accept.'
+	'Export to eBGP connection collector: chain ebgp-out rejects 64512:666 at rule 2, before any accept.'
 
 log "the collector's output chain without the reject"
 chr_script '/routing filter rule add chain=ebgp-open rule="accept"'
