@@ -32,7 +32,7 @@ type Evaluator struct {
 	seenAt    time.Time
 	changedAt time.Time
 
-	// cpuFloor is the fewest IPv4 routes on the CPU in any reading, once
+	// cpuFloor is the fewest IPv4 routes on the CPU in a whole reading, once
 	// cpuSeen. More than that means routes spilled out of hardware.
 	cpuFloor int64
 	cpuSeen  bool
@@ -208,12 +208,15 @@ func isHostEntry(p netip.Prefix) bool {
 // ipv4-shortest-hw-prefix was still 0, and the cliff did not follow
 // lpm-usage, so this count is the earliest spill signal. A route the chip
 // never offloads (a connected route off the switch, a suppressed static)
-// raises it too: the report errs towards overflow.
+// raises it too: the report errs towards overflow. Only a whole reading,
+// whose hardware and CPU counts add up to a total above 0, sets the floor: a
+// missing field reads as 0 and would hide every later spill.
 func (e *Evaluator) cpuGrowth(a *Assessment, m routeros.Monitor) bool {
-	if !e.cpuSeen || m.IPv4RoutesCPU < e.cpuFloor {
+	whole := m.IPv4RoutesTotal > 0 && m.IPv4RoutesHW+m.IPv4RoutesCPU == m.IPv4RoutesTotal
+	if whole && (!e.cpuSeen || m.IPv4RoutesCPU < e.cpuFloor) {
 		e.cpuFloor, e.cpuSeen = m.IPv4RoutesCPU, true
 	}
-	if m.IPv4RoutesCPU <= e.cpuFloor {
+	if !e.cpuSeen || m.IPv4RoutesCPU <= e.cpuFloor {
 		return false
 	}
 	a.add(CodeCPUGrowth, Freeze, offload.FreezePreCheck, "",

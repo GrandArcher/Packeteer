@@ -93,7 +93,7 @@ func codes(r offload.RouterReport) []string {
 func TestChrDryRunIsUnavailable(t *testing.T) {
 	for i, r := range dryRun(t, http.HandlerFunc(chr)) {
 		if r.Verdict != offload.VerdictUnavailable || slices.Contains(codes(r), mikrotik.CodeCPUGrowth) || r.Version != "7.23.7" {
-			t.Errorf("report %d: verdict %q findings %v", i, r.Verdict, codes(r))
+			t.Errorf("report %d: verdict %q version %q findings %v", i, r.Verdict, r.Version, codes(r))
 		}
 	}
 }

@@ -394,7 +394,7 @@ func TestDryRunRebuildFailureKeepsTheReportWhole(t *testing.T) {
 
 // IPv4 routes on the CPU above the fewest seen are a spill even with the
 // shortest hardware prefix still 0 and LPM room left (#781). The count may
-// fall back, and the floor follows a lower reading.
+// fall back, and the floor follows a lower whole reading only.
 func TestDryRunIPv4CPUGrowthIsOverflow(t *testing.T) {
 	e, err := NewEvaluator(Options{Model: CCR2216}, time.Minute)
 	if err != nil {
@@ -426,6 +426,8 @@ func TestDryRunIPv4CPUGrowthIsOverflow(t *testing.T) {
 		{92027, 91506, 521, offload.VerdictOverflow, "521 IPv4 routes on the CPU, up from 21: routes no longer fit in hardware"},
 		{27, 6, 21, offload.VerdictFits, ""},
 		{20, 6, 14, offload.VerdictFits, ""},
+		// ipv4-routes-cpu missing: the counts do not add up, the floor stays.
+		{20, 6, 0, offload.VerdictFits, ""},
 		{21, 6, 15, offload.VerdictOverflow, "15 IPv4 routes on the CPU, up from 14: routes no longer fit in hardware"},
 	}
 	for i, s := range steps {
