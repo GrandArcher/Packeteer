@@ -946,7 +946,7 @@ A synthesized route is withdrawn with its decision (flip-back, TTL), the round C
 
 ### `offload_aware`
 
-Opt-in hardware-offload-aware mode (#735). With `enabled: true` it reads each watched router and reports what the router's hardware routing table would take ([mikrotik.md](mikrotik.md#offload-dry-run-report), `GET /api/offload`, #738). It only reports: it changes no decision, announces nothing, and writes nothing to a router. It works in `observe`, `suggest`, and `inject`. Absent or `enabled: false` is off, and a config without the block loads and marshals as before. A profile never changes `mode`: `run: enforce` still needs `mode: inject`.
+Opt-in hardware-offload-aware mode (#735; design: [design/offload-aware.md](design/offload-aware.md), setup: [mikrotik.md](mikrotik.md#offload-aware-setup-ccr2216-and-ccr2116)). With `enabled: true` it reads each watched router and reports what the router's hardware routing table would take ([mikrotik.md](mikrotik.md#offload-dry-run-report), `GET /api/offload`, #738). It only reports: it changes no decision, announces nothing, and writes nothing to a router. It works in `observe`, `suggest`, and `inject`. Absent or `enabled: false` is off, and a config without the block loads and marshals as before. A profile never changes `mode`: `run: enforce` still needs `mode: inject`.
 
 | Key | Default | Meaning |
 |---|---|---|
