@@ -448,11 +448,19 @@ routes && invariants
 # ---- offload community (#740) ----
 # The router side of offload_aware, applied from lab/chr/offload.rsc (the
 # text of `packeteer -snippet mikrotik`, kept identical by the snippet
-# tests): a Packeteer route gets suppress-hw-offload=yes, and no while it
-# also carries 64512:777. Packeteer itself is stopped; two lab speakers
-# stand in for it, the way lab/chr/edge.rsc's untagged speaker does. The
-# community is never exported: an eBGP-learned route carrying it is
-# re-advertised to the collector until the rules are applied, and not after.
+# tests). Packeteer itself is stopped; two lab speakers stand in for it,
+# the way lab/chr/edge.rsc's untagged speaker does.
+#
+# CHR proofs: offload.rsc is accepted; a Packeteer-community (64512:666)
+# route stays in the RIB; adding 64512:777 is visible on that route; an
+# eBGP-learned route carrying the offload community reaches the collector
+# until the rules are applied, and not after; neither the community nor
+# the test prefix reaches an eBGP peer.
+#
+# CHR does not prove the suppress-hw-offload flag flip. CHR has no switch
+# chip, and from RouterOS 7.21 the attribute is hidden on devices without
+# one, so /routing/route and /ip/route omit it. That check belongs on a
+# switch-chip router (L3HW hardware bench, follow-up tied to #776).
 offload_community=64512:777
 flip_net=203.0.113.128/25
 ebgp_net=203.0.113.192/26
@@ -494,26 +502,17 @@ offload_peer() {
 	peer_pids+=("$offload_pid")
 }
 
-# flip_route prints the state of the speaker's route: suppressed/plain,
-# hw/offload, filtered, or absent. /routing/route has the communities and
-# the filtered flag; suppress-hw-offload is read from /ip/route, as the
-# router check reads it.
+# flip_route prints the community state of the speaker's route: plain
+# (Packeteer community only), offload (also has the offload community),
+# filtered, or absent. It does not read suppress-hw-offload: CHR hides
+# that attribute (no switch chip, RouterOS 7.21+).
 flip_route() {
 	routes || return 1
-	rest '/ip/route' -o "$work/ip-routes.json" 2>/dev/null && jq -e 'type == "array"' "$work/ip-routes.json" >/dev/null 2>&1 || return 1
-	local base suppressed
-	base=$(jq -r --arg p "$flip_net" --arg c "$offload_community" '
+	jq -r --arg p "$flip_net" --arg c "$offload_community" '
 		[.[] | select(."dst-address" == $p and .gateway == "192.0.2.30")] as $r |
 		if ($r | length) != 1 then "absent"
 		elif ($r[0].filtered // "false") == "true" then "filtered"
-		else if ((($r[0]."bgp.communities" // "") | contains($c))) then "offload" else "plain" end end' "$work/routes.json")
-	case "$base" in absent | filtered) echo "$base"; return 0 ;; esac
-	suppressed=$(jq -r --arg p "$flip_net" '
-		[.[] | select(."dst-address" == $p and .gateway == "192.0.2.30")] as $r |
-		if ($r | length) != 1 then "absent"
-		elif (($r[0]."suppress-hw-offload" // "false") | . == "true" or . == "yes") then "suppressed" else "hw" end' "$work/ip-routes.json")
-	[ "$suppressed" = absent ] && { echo absent; return 0; }
-	echo "${suppressed}/${base}"
+		else if ((($r[0]."bgp.communities" // "") | contains($c))) then "offload" else "plain" end end' "$work/routes.json"
 }
 flip_is() {
 	[ "$(flip_route)" = "$1" ]
@@ -524,19 +523,19 @@ never_exported() {
 	fi
 }
 
-log "Packeteer community only: suppress-hw-offload yes"
+log "Packeteer community only: 64512:666 stays on the route"
 offload_peer 64512:666
-wait_for "route ${flip_net} suppressed without the offload community" 60 flip_is suppressed/plain
+wait_for "route ${flip_net} present with the Packeteer community only" 60 flip_is plain
 never_exported
-log "offload community added: suppress-hw-offload no"
+log "offload community added: 64512:777 is visible on the route"
 offload_peer "64512:666,${offload_community}"
-wait_for "route ${flip_net} offloadable with the offload community" 60 flip_is hw/offload
+wait_for "route ${flip_net} present with the offload community" 60 flip_is offload
 never_exported
-log "offload community removed: suppress-hw-offload yes again"
+log "offload community removed: 64512:666 remains, 64512:777 is gone"
 offload_peer 64512:666
-wait_for "route ${flip_net} suppressed again" 60 flip_is suppressed/plain
+wait_for "route ${flip_net} present with the Packeteer community only again" 60 flip_is plain
 never_exported
-log "offload community: attribute flips with the community and never leaves the router"
+log "offload community: kept on the router and never exported; suppress-hw-offload is not asserted on CHR"
 
 # ---- read-only router check (#637) ----
 log "read-only router check: routeros, observe, read-group user"

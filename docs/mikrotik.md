@@ -173,7 +173,7 @@ With `offload_aware.enabled: true` and an `offload_community` on a router entry 
 
 `offload_community` must differ from `packeteer_community`: with the same value every Packeteer route would ask for hardware, and the loader refuses it. A large community is matched with `bgp-large-communities`, independently of the Packeteer community's kind. The `routeros` router check follows these rules: a rule that only sets an attribute decides nothing, so `import_filter` still passes.
 
-The CHR job ([Tested in CI](#tested-in-ci-chr-in-qemu)) applies [lab/chr/offload.rsc](../lab/chr/offload.rsc), which a snippet test keeps equal to the generated rules. It shows the route's `suppress-hw-offload` follow the community when it is added and removed on a lab iBGP speaker, and that an eBGP route carrying the community reaches the collector before the rules and not after. Documentation prefixes and ASNs only.
+The CHR job ([Tested in CI](#tested-in-ci-chr-in-qemu)) applies [lab/chr/offload.rsc](../lab/chr/offload.rsc), which a snippet test keeps equal to the generated rules. It shows that the rules apply cleanly, that a lab iBGP route keeps the Packeteer community (`64512:666`), and that an eBGP route carrying the offload community reaches the collector before the rules and not after. CHR has no switch chip, and from RouterOS 7.21 `suppress-hw-offload` is hidden on devices without one, so the CHR job does not assert the flag flip; that check belongs on a switch-chip router (L3HW hardware bench, follow-up tied to #776). Documentation prefixes and ASNs only.
 
 Rollback: remove the rules from the router, or set `offload_community` empty and print the snippet again. Revert #740 to drop the generator.
 
