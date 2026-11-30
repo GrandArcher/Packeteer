@@ -4,20 +4,14 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"net/netip"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/GrandArcher/Packeteer/internal/config"
 	"github.com/GrandArcher/Packeteer/internal/offload"
 	"github.com/GrandArcher/Packeteer/internal/offload/mikrotik"
-	"github.com/GrandArcher/Packeteer/internal/plugins/routercheck/routeros"
-	"github.com/GrandArcher/Packeteer/pkg/plugin"
 )
 
 type l3hwStage struct {
@@ -26,21 +20,13 @@ type l3hwStage struct {
 	Advanced map[string]any `json:"advanced"`
 }
 
-// replayStages reads each stage of the CCR2216 bench (#781) from a fake
-// RouterOS REST API with the L3HW reader, in order, on one dry run, and
-// returns the router report after each.
+// replayStages reads each stage, rebuilt from the CCR2216 bench counters in
+// #781, from a fake RouterOS REST API with the L3HW reader, in order, on one
+// dry run, and returns the router report after each.
 func replayStages(t *testing.T, stages []l3hwStage) map[string]offload.RouterReport {
 	t.Helper()
 	router := &fakeRouterOS{}
-	srv := httptest.NewServer(router)
-	t.Cleanup(srv.Close)
-	rd, err := routeros.Open(mikrotik.RESTConfig(config.OffloadRouter{URL: srv.URL, UsernameEnv: "PK_L3HW_USER", PasswordEnv: "PK_L3HW_PASSWORD"}),
-		plugin.Env{Getenv: func(k string) string {
-			return map[string]string{"PK_L3HW_USER": "pk-reader", "PK_L3HW_PASSWORD": "lab-only"}[k]
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rd := openFakeRouterOS(t, router)
 	oa := &offloadAware{recheck: time.Minute, now: time.Now, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		wanted:  func() []offload.Wanted { return nil },
 		learned: func(netip.Prefix) bool { return false },
@@ -66,14 +52,7 @@ func replayStages(t *testing.T, stages []l3hwStage) map[string]offload.RouterRep
 		}
 		out[s.Stage] = rep.Routers[0]
 	}
-	router.mu.Lock()
-	defer router.mu.Unlock()
-	for _, req := range router.seen {
-		method, rest, _ := strings.Cut(req, " ")
-		if method != http.MethodGet && !(method == http.MethodPost && strings.HasSuffix(rest, `{"once":""}`)) {
-			t.Errorf("request that is not a read: %s", req)
-		}
-	}
+	assertOnlyReads(t, router)
 	return out
 }
 
@@ -85,7 +64,8 @@ func findingCodes(r offload.RouterReport) []string {
 	return out
 }
 
-// The CCR2216 bench of #781 replayed through the REST reader: overflow at
+// Monitor replies rebuilt from the CCR2216 bench counters in #781, read
+// through the REST reader: overflow at
 // the first stage past the IPv4 cliff, before ipv4-shortest-hw-prefix moves,
 // and at the next-hop cap. An IPv6 share that takes the hardware total past
 // the IPv4 cliff with no spill still fits: lpm-usage alone predicts nothing.
@@ -123,6 +103,12 @@ func TestOffloadOverflowOnTheCCR2216Bench(t *testing.T) {
 			if d.Dimension == offload.FIBv4 && (!d.Known || d.Free == 0) {
 				t.Errorf("fib_v4 at the cliff = %+v", d)
 			}
+		}
+		// The LPM reading follows the router after recovery.
+		if rec := got["recovered"]; !slices.ContainsFunc(rec.Dimensions, func(d offload.DimensionReport) bool {
+			return d.Dimension == offload.FIBv4 && d.Known && d.Used == 13
+		}) {
+			t.Errorf("fib_v4 after recovery = %+v", rec.Dimensions)
 		}
 		if spill := got["95000"]; !slices.Contains(findingCodes(spill), mikrotik.CodeSHWP) || spill.Counters.IPv4RoutesCPU != 26086 {
 			t.Errorf("spill stage: counters %+v findings %v", spill.Counters, findingCodes(spill))

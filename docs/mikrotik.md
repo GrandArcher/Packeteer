@@ -80,7 +80,7 @@ RouterOS offers the graceful-restart capability (`gr` under `local.capabilities`
 
 The same job runs the read-only router check (`preflight.router_check` type `routeros`, GET requests only) as a `read`-group user: see [onboarding.md](onboarding.md#read-only-router-check).
 
-The job then reads the CHR with the L3HW reader below (`lab/checkl3hw`): a CHR has no switch chip, so the reader reports `applicable: false`, and `/export` is the same before and after.
+The job then reads the CHR with the L3HW reader below (`lab/checkl3hw`): a CHR has no switch chip, so the reader reports `applicable: false`, two dry runs on it (`-dryrun`) read `unavailable` and never `overflow`, and `/export` is the same before and after.
 
 It then runs non-BGP mode ([nonbgp.md](nonbgp.md), #300) with the `mikrotik` steerer, the BGP speakers stopped, logged in as a user of a `read,write,api,rest-api` group made for the run ([lab/chr/packeteer-nonbgp.yaml](../lab/chr/packeteer-nonbgp.yaml), inject with `nonbgp.install_routes: true`, lab only). RouterOS gets exactly one static route, `203.0.113.0/24` via 192.0.2.2 with the comment `packeteer-steer`, active; SIGTERM removes it; after SIGKILL it stays, and the next start, with no flow, sweeps it.
 
@@ -115,7 +115,7 @@ The login comes from the same environment variables as the router check. RouterO
 /user add name=pk-reader group=pk-l3hw-read password="<set on the router, never in git>"
 ```
 
-`go run ./lab/checkl3hw -url https://192.0.2.254` prints the reading as JSON (login from `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`). Tests use a fake REST server with documented outputs: a CCR2216 with 942,338 routes and 942,326 in hardware, one with 37,729 in hardware at shortest prefix 30 and `lpm-cap` 27200, and a table of 174,000 routes with none in hardware at prefix 24 and next hops 8192 of 8192.
+`go run ./lab/checkl3hw -url https://192.0.2.254` prints the reading as JSON (`-dryrun`: reads twice and prints the dry-run report of each read) (login from `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`). Tests use a fake REST server with documented outputs: a CCR2216 with 942,338 routes and 942,326 in hardware, one with 37,729 in hardware at shortest prefix 30 and `lpm-cap` 27200, and a table of 174,000 routes with none in hardware at prefix 24 and next hops 8192 of 8192.
 
 Rollback: nothing is configured by the reader. Remove the user and group above if you made them; revert #736 to drop the code.
 
