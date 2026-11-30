@@ -16,16 +16,20 @@ import (
 )
 
 // fakeRouterOS is a RouterOS REST API with a switch chip and two static
-// defaults, with documentation addresses. It records every request.
+// defaults, with documentation addresses. It records every request. A
+// non-empty monitor or advanced replaces that monitor reply.
 type fakeRouterOS struct {
-	mu   sync.Mutex
-	seen []string
+	mu       sync.Mutex
+	seen     []string
+	monitor  string
+	advanced string
 }
 
 func (f *fakeRouterOS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.seen = append(f.seen, r.Method+" "+r.URL.RequestURI()+" "+string(body))
+	monitor, advanced := f.monitor, f.advanced
 	f.mu.Unlock()
 	sw := "/interface/ethernet/switch"
 	bodies := map[string]string{
@@ -49,6 +53,12 @@ func (f *fakeRouterOS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"dst-address":"0.0.0.0/0","gateway":"192.0.2.1","distance":"1","belongs-to":"Static route","active":"true","suppress-hw-offload":"true"},
 			{"dst-address":"0.0.0.0/0","gateway":"192.0.2.2","distance":"2","belongs-to":"Static route","inactive":"true","suppress-hw-offload":"true"}]`,
 		"GET /ipv6/route?dst-address=::/0": `[]`,
+	}
+	if monitor != "" {
+		bodies["POST "+sw+"/l3hw-settings/monitor"] = monitor
+	}
+	if advanced != "" {
+		bodies["POST "+sw+"/l3hw-settings/advanced/monitor"] = advanced
 	}
 	out, ok := bodies[r.Method+" "+strings.TrimPrefix(r.URL.RequestURI(), "/rest")]
 	if !ok {

@@ -83,13 +83,13 @@ func TestDryRunFits(t *testing.T) {
 }
 
 // The chip cut the table short (shortest hardware prefix /30): the report
-// says so and blocks every fix.
-func TestDryRunPartialOffloadDefaultOnCPU(t *testing.T) {
+// says overflow on the first reading and blocks every fix.
+func TestDryRunShortestHWPrefixIsOverflow(t *testing.T) {
 	l := healthy()
 	l.Monitor = routeros.Monitor{State: "ok", IPv4RoutesTotal: 942338, IPv4RoutesHW: 37729, IPv4RoutesCPU: 904609, IPv4ShortestHWPrefix: 30, NexthopCap: 8192, NexthopUsage: 93}
 	l.Advanced = &routeros.AdvancedMonitor{ErrorCode: "0", HasLPM: true, LPMCap: 27200, LPMUsage: 27200}
 	rep := dryRun(t, labOpts, l, wantFix("198.51.100.0/24", 80))
-	if rep.Verdict != offload.VerdictPartial {
+	if rep.Verdict != offload.VerdictOverflow {
 		t.Fatalf("verdict = %q", rep.Verdict)
 	}
 	if !slices.Contains(rep.Freezes, offload.Freeze{Reason: offload.FreezePreCheck}) {
@@ -109,11 +109,13 @@ func TestDryRunPartialOffloadDefaultOnCPU(t *testing.T) {
 	}
 }
 
-func TestDryRunNexthopExhausted(t *testing.T) {
+// The next-hop cap alone, on the first reading with no route on the CPU,
+// is overflow.
+func TestDryRunNexthopCapIsOverflow(t *testing.T) {
 	l := healthy()
 	l.Monitor.NexthopUsage = 8192
 	rep := dryRun(t, labOpts, l, wantFix("198.51.100.0/24", 80))
-	if rep.Verdict != offload.VerdictNexthopExhausted {
+	if rep.Verdict != offload.VerdictOverflow {
 		t.Fatalf("verdict = %q", rep.Verdict)
 	}
 	if nh := dimension(rep, offload.NextHops); nh.Free != 0 || nh.Used != nh.Cap {
@@ -387,5 +389,75 @@ func TestDryRunRebuildFailureKeepsTheReportWhole(t *testing.T) {
 	}
 	if got := states(rep)["198.51.100.0/24"]; got != offload.FixBlocked {
 		t.Errorf("fix state = %q", got)
+	}
+}
+
+// IPv4 routes on the CPU above the fewest seen are a spill even with the
+// shortest hardware prefix still 0 and LPM room left (#781). The count may
+// fall back, and the floor follows a lower reading.
+func TestDryRunIPv4CPUGrowthIsOverflow(t *testing.T) {
+	e, err := NewEvaluator(Options{Model: CCR2216}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := dryNow
+	read := func(total, hw, cpu int64) offload.RouterReport {
+		t.Helper()
+		l := healthy()
+		l.Monitor.IPv4RoutesTotal, l.Monitor.IPv4RoutesHW, l.Monitor.IPv4RoutesCPU = total, hw, cpu
+		at = at.Add(time.Minute)
+		return e.Evaluate(Input{Now: at, Neighbor: "192.0.2.1", Snap: &Snapshot{L3HW: l}, At: at, Wanted: []offload.Wanted{wantFix("198.51.100.0/24", 0)}})
+	}
+	growth := func(rep offload.RouterReport) string {
+		for _, f := range rep.Findings {
+			if f.Code == CodeCPUGrowth {
+				return f.Detail
+			}
+		}
+		return ""
+	}
+	steps := []struct {
+		total, hw, cpu int64
+		want, detail   string
+	}{
+		{91027, 91006, 21, offload.VerdictFits, ""},
+		{92027, 91506, 521, offload.VerdictOverflow, "521 IPv4 routes on the CPU, up from 21: routes no longer fit in hardware"},
+		// The same reading again is still overflow: the floor does not move up.
+		{92027, 91506, 521, offload.VerdictOverflow, "521 IPv4 routes on the CPU, up from 21: routes no longer fit in hardware"},
+		{27, 6, 21, offload.VerdictFits, ""},
+		{20, 6, 14, offload.VerdictFits, ""},
+		{21, 6, 15, offload.VerdictOverflow, "15 IPv4 routes on the CPU, up from 14: routes no longer fit in hardware"},
+	}
+	for i, s := range steps {
+		rep := read(s.total, s.hw, s.cpu)
+		if rep.Verdict != s.want || growth(rep) != s.detail {
+			t.Fatalf("step %d: verdict %q growth %q, want %q %q", i, rep.Verdict, growth(rep), s.want, s.detail)
+		}
+		if lpm := dimension(rep, offload.FIBv4); !lpm.Known || lpm.Free == 0 {
+			t.Fatalf("step %d: lpm = %+v", i, lpm)
+		}
+		blocked := states(rep)["198.51.100.0/24"] == offload.FixBlocked
+		if blocked != (s.want == offload.VerdictOverflow) || blocked != slices.Contains(rep.Freezes, offload.Freeze{Reason: offload.FreezePreCheck}) {
+			t.Fatalf("step %d: fixes %+v freezes %+v", i, rep.Fixes, rep.Freezes)
+		}
+	}
+}
+
+// A router with no L3HW monitor sets no floor: its zero counts do not hide
+// a later spill once the monitor is read.
+func TestDryRunNoMonitorSetsNoCPUFloor(t *testing.T) {
+	e, err := NewEvaluator(labOpts, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none := routeros.L3HW{Version: "7.25.2"}
+	if rep := e.Evaluate(Input{Now: dryNow, Snap: &Snapshot{L3HW: none}, At: dryNow}); rep.Verdict != offload.VerdictUnavailable {
+		t.Fatalf("verdict = %q", rep.Verdict)
+	}
+	l := healthy()
+	l.Monitor.IPv4RoutesCPU = 21
+	snap := Snapshot{L3HW: l, CPUPathBps: 2_000_000_000, CPUPathKnown: true}
+	if rep := e.Evaluate(Input{Now: dryNow.Add(time.Minute), Snap: &snap, At: dryNow.Add(time.Minute)}); rep.Verdict != offload.VerdictFits {
+		t.Fatalf("verdict = %q findings %+v", rep.Verdict, rep.Findings)
 	}
 }

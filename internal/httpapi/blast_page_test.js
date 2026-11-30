@@ -130,7 +130,7 @@ assert(text(els["bl-body"]).indexOf("Warnings (0)") >= 0 && els["bl-body"].child
 // see, the hardware-forwarded share, and each fix's state. It only reports.
 var offload = {run: "dry_run", routers: [{
   neighbor: "192.0.2.1", profile: "mikrotik-l3hw-lpm", status: "partial", run: "dry_run", level: "dry_run",
-  verdict: "partial_default_on_cpu", version: "7.24.2", version_verdict: "ok",
+  verdict: "overflow", version: "7.24.2", version_verdict: "ok",
   default: {policy: "out_of_hw", reason: "defaults carry suppress-hw-offload=yes", met: true},
   dimensions: [{dimension: "fib_v4", known: true, used: 27200, cap: 27200, reserve: 5440, free: 0, reading_age_seconds: 12.4},
     {dimension: "cpu", known: false, used: 0, cap: 0, reserve: 0, free: 0, problem: "missing"}],
@@ -150,7 +150,7 @@ context.renderBlast(report);
 context.renderOffload(offload);
 body = text(els["bl-body"]);
 assert(body.indexOf("Would be announced (1)") >= 0 && body.indexOf("Hardware offload dry run (2 routers)") >= 0, "the section follows the blast report: " + body);
-assert(body.indexOf("192.0.2.1 mikrotik-l3hw-lpm (partial): partial offload, default on CPU") >= 0 && body.indexOf("192.0.2.2 mikrotik-l3hw-lpm (partial): fits") >= 0, "verdicts: " + body);
+assert(body.indexOf("192.0.2.1 mikrotik-l3hw-lpm (partial): overflow") >= 0 && body.indexOf("192.0.2.2 mikrotik-l3hw-lpm (partial): fits") >= 0, "verdicts: " + body);
 assert(body.indexOf("fib_v4: 27200 of 27200 used, 5440 reserved, 0 free, read 12 s ago") >= 0, "dimension with its reading age: " + body);
 assert(body.indexOf("cpu: no reading (missing)") >= 0 && body.indexOf("Frozen: missing (cpu)") >= 0, "an unread dimension and the freeze: " + body);
 assert(body.indexOf("Blind spot: RouterOS Traffic-Flow does not see hardware-forwarded traffic") >= 0 && body.indexOf("No volume source") >= 0, "the Traffic-Flow blind spot is said: " + body);

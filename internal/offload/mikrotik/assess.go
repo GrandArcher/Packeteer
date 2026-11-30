@@ -52,6 +52,7 @@ const (
 	CodeDefaultInHW       = "default_in_hardware"
 	CodeDefaultEligible   = "default_not_suppressed"
 	CodeSHWP              = "shwp_above_zero"
+	CodeCPUGrowth         = "ipv4_cpu_growth"
 	CodeNexthopWarn       = "nexthop_warn"
 	CodeNexthopFull       = "nexthop_exhausted"
 	CodeNoVolumeSource    = "no_volume_source"

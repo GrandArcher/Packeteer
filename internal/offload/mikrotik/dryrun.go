@@ -31,6 +31,11 @@ type Evaluator struct {
 	prev      *routeros.L3HW
 	seenAt    time.Time
 	changedAt time.Time
+
+	// cpuFloor is the fewest IPv4 routes on the CPU in any reading, once
+	// cpuSeen. More than that means routes spilled out of hardware.
+	cpuFloor int64
+	cpuSeen  bool
 }
 
 // NewEvaluator returns an evaluator polled every recheck.
@@ -118,8 +123,12 @@ func (e *Evaluator) Evaluate(in Input) offload.RouterReport {
 	res := e.budget.Evaluate(in.Now, offload.Identity{Profile: ID, Version: snap.L3HW.Version}, samples)
 
 	a := Assessment{MaxRun: offload.Refuse}
+	spilled := false
 	if ok {
 		a = Assess(snap.L3HW, e.opts)
+		if snap.L3HW.Applicable {
+			spilled = e.cpuGrowth(&a, snap.L3HW.Monitor)
+		}
 		res = Gate(res, a)
 		rep.VersionVerdict = versionVerdict(snap.L3HW.Version)
 		rep.Default = defaultReport(p.DefaultPolicy, snap.L3HW)
@@ -138,7 +147,7 @@ func (e *Evaluator) Evaluate(in Input) offload.RouterReport {
 	rep.Dimensions = offload.Dimensions(e.budget, in.Now, dimensions(e.opts), samples, res.Freezes)
 	rep.Freezes = append(rep.Freezes, res.Freezes...)
 	rep.Level = min(offload.DryRun, a.MaxRun).String()
-	rep.Verdict = verdict(ok, snap.L3HW, res)
+	rep.Verdict = verdict(ok, snap.L3HW, spilled, res)
 
 	blocked := ""
 	switch {
@@ -192,16 +201,34 @@ func isHostEntry(p netip.Prefix) bool {
 	return p.Addr().Is4() && p.Bits() == 32
 }
 
-// verdict classifies the router: next hops used up first, then a table the
-// chip already cut short, then any other freeze.
-func verdict(read bool, l routeros.L3HW, res offload.Result) string {
+// cpuGrowth reports whether more IPv4 routes ride the CPU than in the
+// reading with the fewest, and adds a freezing finding when they do. On a
+// CCR2216 (RouterOS 7.25, #781) routes past the IPv4 cliff and past the
+// next-hop cap stopped counting as hardware-offloaded while
+// ipv4-shortest-hw-prefix was still 0, and the cliff did not follow
+// lpm-usage, so this count is the earliest spill signal. A route the chip
+// never offloads (a connected route off the switch, a suppressed static)
+// raises it too: the report errs towards overflow.
+func (e *Evaluator) cpuGrowth(a *Assessment, m routeros.Monitor) bool {
+	if !e.cpuSeen || m.IPv4RoutesCPU < e.cpuFloor {
+		e.cpuFloor, e.cpuSeen = m.IPv4RoutesCPU, true
+	}
+	if m.IPv4RoutesCPU <= e.cpuFloor {
+		return false
+	}
+	a.add(CodeCPUGrowth, Freeze, offload.FreezePreCheck, "",
+		"%d IPv4 routes on the CPU, up from %d: routes no longer fit in hardware", m.IPv4RoutesCPU, e.cpuFloor)
+	return true
+}
+
+// verdict classifies the router: overflow when its counters show a spill
+// or the next-hop cap, then any other freeze.
+func verdict(read bool, l routeros.L3HW, spilled bool, res offload.Result) string {
 	switch {
 	case !read || !l.Applicable:
 		return offload.VerdictUnavailable
-	case l.Monitor.NexthopExhausted():
-		return offload.VerdictNexthopExhausted
-	case l.Monitor.IPv4ShortestHWPrefix > 0:
-		return offload.VerdictPartial
+	case spilled || l.Monitor.IPv4ShortestHWPrefix > 0 || l.Monitor.NexthopExhausted():
+		return offload.VerdictOverflow
 	case res.Frozen():
 		return offload.VerdictFrozen
 	}
