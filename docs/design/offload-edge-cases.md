@@ -1,0 +1,89 @@
+# Offload edge-case catalog (#741)
+
+Cases where a router's hardware forwarding table behaves in a way that breaks a naive "install the route, traffic improves" assumption. They shape [offload-aware.md](offload-aware.md) and the `mikrotik-l3hw-lpm` profile ([../mikrotik.md](../mikrotik.md#offload-profile-mikrotik-l3hw-lpm)).
+
+IDs: `G` cases apply to any platform, `M` cases to MikroTik RouterOS. The IDs are the labels the v1.14 issues (#732-#740) cite. The issues give a meaning for only some of them (G1, G5 to G8, G10, G11, G13 to G18, G20, G21, G23 to G26, M2, M5, M15, M17). For the others the wording here comes from the public sources below and the shipped code. The M IDs no v1.14 issue cites (M4, M12, M13, M20, M22, M26 to M29) have no entry: their meaning is in the project's notes, which this catalog does not reproduce.
+
+How to read a row:
+
+- **Source** names where the number or claim comes from. A claim with no public source is marked **unverified**: it comes from the project's lab and field notes, not a page anyone can open, and a profile must not rely on it beyond a warning and a freeze.
+- **Handling** says what Packeteer does: `handled` (code and tests), `report` (shown in the dry-run report), `docs only` (nothing in code), or `not built`.
+- Project CI measured nothing on hardware: the CHR job cannot show hardware behavior, because CHR has no switch chip. The RouterOS 7.25.2 readings (tag LAB) come from a switch-chip router the owner read by hand, and G1 is a field report; both are single observations.
+
+## Sources
+
+| Tag | Source | Read |
+|---|---|---|
+| MT-L3HW | [MikroTik manual, L3 Hardware Offloading](https://manual.mikrotik.com/docs/bridging-and-switching/l3-hardware-offloading) | 2026-11-30, page labelled version 7.26 |
+| MT-F1 | [MikroTik forum: L3HW IPv6 ignoring "suppress-hw-offload" attribute](https://forum.mikrotik.com/t/l3hw-ipv6-ignoring-suppress-hw-offload-attribute/169787) | community report, RouterOS 7.11.2 |
+| MT-F2 | [MikroTik forum: CCR2216 L3HW acceptable configuration combinations](https://forum.mikrotik.com/t/ccr2216-l3hw-acceptable-configuration-combinations/182856) | community report, RouterOS 7.18.2 |
+| FRR-BGP | [FRR BGP, "Suppressing routes not installed in FIB"](https://docs.frrouting.org/en/latest/bgp.html) | 2026-11-30 |
+| FRR-ZEBRA | [FRR zebra](https://docs.frrouting.org/en/latest/zebra.html) | 2026-11-30 |
+| UISP-ER | [Ubiquiti: EdgeRouter Hardware Offloading](https://help.uisp.com/hc/en-us/articles/22591077433879-EdgeRouter-Hardware-Offloading) | not opened (HTTP 403 from the build host); known from a search result summary only, so **unverified** |
+| LAB | Readings of a CCR2216 on RouterOS 7.25.2 (#736, #772, #773) | owner bench, not CI; repeatable with `lab/checkl3hw` on a switch-chip router |
+| NOTES | The project's scoping and field notes | not public, **unverified** |
+
+A community report is a single person's account on a public forum. It is cited as a hint and is **unverified** until the lab reproduces it.
+
+## Generic cases (G)
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| G1 | A default route in hardware captures traffic for more-specific routes that were suppressed from hardware; seen on a CCR2216 on RouterOS 7.24.2 in an operator field report. | NOTES: **unverified** | handled: the default is kept out of hardware; a default with the hardware flag freezes installs and sheds. |
+| G2 | What a miss does differs by platform: punt to the CPU, drop, or undefined. MikroTik routes that do not fit go to the CPU. | MT-L3HW ("Partial offloading"); other platforms **unverified** | handled: `Miss` is part of the profile, and `unknown` is allowed. The planner leads with volume when a miss punts and with gain when it drops. |
+| G3 | A platform that keeps its default in hardware makes every withheld fix follow the default's next hop. | Design; no platform checked | docs only: the `in_hw` policy exists in the type, no profile uses it ([offload-aware.md](offload-aware.md#default-out-and-default-in-rules)). |
+| G4 | A published capacity is a ceiling, not a promise: the manual prints "up to 120K" IPv4 routes for the CCR2216 and "up to 36K" for the CCR2116. | MT-L3HW ("L3HW Device Support") | handled: the cap is read from the router (`lpm-cap`), never from a model table; the CCR2216 aims at 100,000 routes, below the printed ceiling. |
+| G5 | Hardware fills by prefix length and install order, not by traffic. The manual says routes with longer prefixes are offloaded first on the DX8xxx chips (/30, /29, /28 and so on) and the CPU handles the shorter ones. | MT-L3HW (DX8xxx note under "Partial offloading") | handled: Packeteer chooses which fixes enter hardware; this is its value-add. |
+| G6 | Capacity depends on the table's shape, not its route count. The manual's CCR2216 example holds 942,338 IPv4 routes with 942,326 in hardware when a default route and shared next hops are present, and 37,729 in hardware with shortest prefix 30 in the worst case. | MT-L3HW ("Partial offloading") | handled: the budget uses the router's own `lpm-usage` and `lpm-cap`; a shortest hardware prefix above 0 freezes. |
+| G7 | A fix with a different next hop costs an extra table entry, unlike a route that shares one. | MT-L3HW (the shared-next-hop example above); size per entry **unverified** | not built: no cost learning. The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and budgets next hops as their own dimension. |
+| G8 | Next hops (FEC, adjacency) run out before route space. The CCR2216 and CCR2116 list 8K next hops. | MT-L3HW ("L3HW Device Support"); collapse at 8192 of 8192 **unverified** | handled: warn at 90%, freeze at 100%, 10% reserve. |
+| G9 | ECMP: a route with more paths than the hardware limit offloads only the first paths, and a group with one path on a port that is not offloading goes entirely to the CPU. The manual gives no ECMP limit for the DX8xxx, DX4xxx or DX325x chips. | MT-L3HW ("L3HW Feature Support") | report: the limit is unknown, so it is not budgeted. |
+| G10 | IPv6 shares the IPv4 hardware memory on MikroTik (the manual says the tables share the same memory) and costs more entries per route. How many is not published for these chips. | MT-L3HW (footnotes on shared memory); entries per IPv6 route **unverified** | handled: a shared pool with weight 2 until the bench measures it; while the router reports `ipv6-hw` off, IPv6 gets no headroom. |
+| G11 | Host entries (ARP, neighbors, /32 and /128 routes) share table memory, and on the DX4xxx and DX8xxx chips they share the FDB with L2 MAC entries. The CCR2216 lists "up to 64K" IPv4 hosts. | MT-L3HW (footnote 5); an IPv4 /32 is a host entry: LAB (#773) | handled: `ipv4-hosts` is reported, a /32 fix takes no LPM headroom but still counts against next hops and the install cap. |
+| G12 | A control-plane flag is not proof of hardware install: MikroTik's `H` flag only means a route may be selected for hardware; FRR's zebra flags a failed offload with `o` and a failed FIB install with `r`. | MT-L3HW (H flag note); FRR-ZEBRA (`show ip route` legend) | handled: the profile reads the monitor counts, not the flag. |
+| G13 | Flow blindness: RouterOS Traffic-Flow does not report L3HW-offloaded traffic. | MT-L3HW ("L3HW Feature Support", Traffic-Flow row) | report: a named external `volume_source` is required for volume ranking and the CPU dimension; without one ranking falls back to path gain and the report says so. |
+| G14 | Hardware routing bypasses the firewall: "choose either HW-accelerated routing or firewall". | MT-L3HW ("L3HW Feature Support"); the manual does not mention mangle, so that part is **unverified** | handled: enabled forward filter, NAT or mangle rules freeze installs and sheds. |
+| G15 | Policy routing leaks: traffic steered by a routing rule or mark does not follow the hardware table. The manual does not mention routing rules or `mark-routing`. | NOTES: **unverified** | handled: any routing rule or `mark-routing` mangle rule freezes. |
+| G16 | Reprogramming delay and failover gap: after a default changes, the new default is forwarded only once it is installed. How long traffic is lost in between is not verified. | NOTES: **unverified** | handled: installs and sheds freeze as `settling` until a reading after the settle time; each failover plan shows `settle_seconds`. |
+| G17 | MikroTik re-indexes the table after 128 changes in one batch. The manual says only that adding route entries causes an index rebuild that grows hardware memory by 0 to 5 entries; it gives no 128. | 128: NOTES, **unverified**; rebuild: MT-L3HW ("Partial offloading", DX8xxx note) | handled: a round makes at most 64 installs, 16 swaps (two changes each) and 16 sheds, under 128. The per-minute swap cap exists in the planner but this profile does not set it. |
+| G18 | Advertise before install: a BGP speaker can advertise a route to its peers before the route is in the forwarding table. FRR has an opt-in `bgp suppress-fib-pending` that waits for the FIB, and it does not withdraw a route later deleted from the dataplane. | FRR-BGP | docs only: Packeteer neither changes this nor waits for hardware before an announcement, and the dry run announces nothing. |
+| G19 | Install confirmation is asynchronous: FRR zebra's kernel ACK says nothing about the offload state, and offload notification arrives later. | FRR-ZEBRA (`--asic-offload`) | handled: a reading is trusted only after the profile's timing (15 s for `mikrotik-l3hw-lpm`). |
+| G20 | A flow cache is flushed on every FIB change: EdgeRouter offload clears its flows when the routing table changes, with a switch to disable the flush (as summarized by a search result). | UISP-ER: **unverified** | not built: no EdgeRouter profile; the swap-rate cap exists for this class of platform. |
+| G21 | Usage displays can be wrong: a Juniper QFX5200 showed a used count above its maximum. | NOTES: **unverified** | handled: used above cap is an insane reading and freezes. |
+| G22 | A software version can change offload behavior: on RouterOS 7.11.2 IPv6 routes ignored `suppress-hw-offload`, which the poster says 7.12rc1 fixed. | MT-F1 (community report): **unverified** | docs only: the version rules of M30 to M32 do not cover 7.11.x. |
+| G23 | A reader that is unavailable gives unknown, never zero: a missing reading freezes and never sheds. | Design (#732, #733) | handled: the budget freezes on a missing, stale or insane reading. |
+| G24 | L2 topology decides L3 offload: one hardware bridge, VLAN placement, bonding mode, per-port settings. | MT-L3HW ("Layer 2 Dependency") | handled: see M10, M11, M14 and M19. |
+| G25 | Maintenance flips offload: L3HW is switched off while bridge, VLAN, MTU or MAC settings change, and a driver error can disable it. | MT-L3HW (page-wide advice); driver-error disable **unverified** | handled: a monitor state other than `ok`, or an error code, freezes. |
+| G26 | The CPU path has a ceiling: whatever is not in hardware goes through the CPU, bounded by the lanes to it. | NOTES: **unverified** (CCR2116 4x10G, CCR2216 4x25G) | handled with a volume source: the CPU dimension is budgeted against the lane bandwidth; without one it is not measured. |
+
+## MikroTik cases (M)
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| M1 | The `H` flag only says a route can be selected for hardware. | MT-L3HW (danger note) | handled: see G12. |
+| M2 | Hardware fills by install order and prefix length, so which routes get an entry is not Packeteer's to assume. | MT-L3HW ("Partial offloading") | handled: selection is the value-add, see G5. |
+| M3 | Partial offload: `ipv4-shortest-hw-prefix` above 0 means the shortest prefixes, the default included, ride the CPU. | MT-L3HW (sample: 0 normally, 30 in the worst case) | handled: freezes, verdict "partial offload, default on CPU". |
+| M5 | A route can be kept out of hardware with `suppress-hw-offload=yes`, on a static route or through a routing filter. | MT-L3HW ("Suppressing HW Offload", "Routing Filters") | handled: `packeteer -snippet mikrotik` prints the filter rules for review ([../mikrotik.md](../mikrotik.md#hardware-offload-selection-snippet)). |
+| M6 | The next-hop table has 8K entries on these chips. | MT-L3HW | handled: see G8. |
+| M7 | IPv6 offload is a separate setting, `ipv6-hw`, added in RouterOS 7.6. The page states no default; the project's notes say it is off. | MT-L3HW (feature table, release 7.6); default **unverified** | handled: the profile reads `ipv6-hw` from the router, and an IPv6 fix is shown as `software` while it is off. The `ipv6_offload` config key is not read by any profile yet. |
+| M8 | `suppress-hw-offload` was not honored for IPv6 on 7.11.2. | MT-F1: **unverified** | docs only: see G22. |
+| M9 | Host entries: the CCR2216 lists up to 64K IPv4 hosts, sharing memory with L2 MAC entries. | MT-L3HW | handled: see G11. |
+| M10 | Only one hardware bridge; other bridges go to the CPU, and several can give undefined behavior. | MT-L3HW ("L3HW Feature Support") | handled: more than one enabled bridge freezes. |
+| M11 | A VLAN interface directly on a port or bond is not offloaded on these chips. | MT-L3HW ("L3HW Feature Support") | handled: freezes. |
+| M14 | Only the `802.3ad` and `balance-xor` bonding modes are offloaded. | MT-L3HW | handled: another mode freezes. |
+| M15 | Changing the offload community on a route is a route update, so each swap is a real change to the router. | Design (#740) | handled: swaps are capped per round and by the hold time and margin. |
+| M16 | VRF, VRRP and policy routing. The manual lists hardware VRF on the DX8xxx, DX4xxx and DX325x chips (fasttrack and NAT only in `main`) and VRRP in master state. Routing rules and `mark-routing` are not mentioned. | MT-L3HW (VRF, VRRP rows); routing rules **unverified** | handled: the profile does not model them, so a VRF other than `main`, a VRRP interface, a routing rule or a `mark-routing` rule freezes. The freeze is Packeteer's caution, not a claim that these are never offloaded. |
+| M17 | Failover gap: only active routes are in the forwarding table, so a backup default is installed after the route-index delay plus the queue. Traffic during that gap is unverified. | NOTES: **unverified** | handled: see G16. |
+| M18 | Firewall bypass on the egress side: with `l3-hw-offloading=no` set only on the ingress port, packets "might completely bypass the CPU/firewall". | MT-L3HW ("Switch Port Configuration") | handled: see M19 and G14. |
+| M19 | `l3-hw-offloading` must agree on the ports. Mixed settings are "unpredictable"; one user reports MikroTik called a mixed setup undefined behavior. | MT-L3HW; MT-F2: **unverified** | handled: on some ports and off on others, or off on all, freezes. |
+| M21 | Traffic-Flow does not see L3HW-offloaded traffic. | MT-L3HW | report: see G13. |
+| M23 | The route-index delay and route-queue limits are advanced settings the manual says not to change without MikroTik guidance, and it gives no values. | MT-L3HW (advanced settings); values 1 s to 10 s **unverified** | handled: a `route-index-delay-max` above 10 s, or one that cannot be parsed, freezes; an advanced menu the account cannot read is listed as unread. |
+| M24 | The 128-change batch limit as it applies to RouterOS. | NOTES: **unverified** | handled: see G17. |
+| M25 | The L3HW monitor can be missing a field or report an error. On RouterOS 7.25.2 on a CCR2216 the monitor has no `state` field. | LAB (#772) | handled: no `state` passes only while hardware routes, host entries or `lpm-cap` show the chip is offloading; a bad state or an error code freezes. |
+| M30 | RouterOS 7.2 and older: undefined behavior when the table overflows. | NOTES: **unverified** | handled: refuse. |
+| M31 | Older than RouterOS 7.10: no L3HW monitor. | NOTES: **unverified** | handled: report only. |
+| M32 | RouterOS 7.16 to 7.18: field reports of BGP lock-ups with L3HW. | NOTES: **unverified** | handled: warn. |
+
+## Adding a case
+
+Give it the next free ID, a source link or the word **unverified**, and its handling. A number without a link is a defect.

@@ -1,0 +1,72 @@
+# Offload-aware mode (#741)
+
+Design of the opt-in `offload_aware` mode (epic: #732-#740, #771-#773). Operator guide for the first profile: [../mikrotik.md](../mikrotik.md#offload-aware-setup-ccr2216-and-ccr2116). Cross-vendor cases: [offload-edge-cases.md](offload-edge-cases.md).
+
+Some routers forward from a small hardware table and send everything else through a slow CPU path. Packeteer's fixes are extra routes, so on such a router they compete with the rest of the table for hardware entries. The mode reads that table, budgets it, and reports what would fit.
+
+## Status in v1.14
+
+- Opt-in and off by default. It is `dry_run` only: it reads, plans and reports. `enforce` is not available, because no profile allows it (the bench-gated issue is #743), and the settings editor and a federation push refuse it.
+- It works in every `mode`. A profile never changes `mode`; the shipped default stays `observe`.
+- It never announces or edits a default route (`0.0.0.0/0`, `::/0`), a distance or a local-pref, and never writes router config. Snippets are text for an operator to review.
+- Packeteer announces only prefixes in the learned RIB view, as before. The mode adds no announcement.
+- The mode is refused together with `ixp:`.
+
+## Shared core
+
+`internal/offload` holds what every platform shares. It is pure: no I/O, no clock of its own.
+
+- **Profile and registry.** A `Profile` describes one platform (fields below). The registry is keyed by profile ID and an unknown ID is an error. `none` (software routers, CPU-only MikroTik, CHR) reports "not applicable" and stops at `report`. `refuse` (platforms nobody has verified) evaluates nothing. An `unverified` profile must be `refuse`, so an unverified platform ships as a refusal, not a guess.
+- **Run levels.** `refuse`, `report`, `dry_run`, `enforce`, in that order. `CheckRun` refuses a level above the profile's `MaxRun`.
+- **Budget.** Per dimension, `free = cap - used - reserve`, with the reserve a share of the cap. Install headroom is the smallest `free` across the profile's dimensions. A dimension with no reading, a reading older than 3 x `recheck`, or an insane one (used above cap, a zero or negative value, a cap that changed with no version or profile change) freezes the budget. A frozen budget installs nothing and sheds nothing: a dead reader can never cause a shed. IPv6 is either its own pool or a weighted share of the IPv4 pool.
+- **Freeze reasons.** `missing`, `stale`, `insane`, `pre_check_failed`, `settling`, `known_bad_version`, `default_policy_violated`, `status_below_run_level`.
+- **Planner.** Turns the wanted fixes, the budget and the profile's timing into install, keep, swap, shed and withhold decisions. Ranking is by improvement weight (`improvement_weights`, #34), with cause precedence, volume, age and prefix as deterministic tie-breaks; a profile whose miss goes to the CPU leads with volume, one whose miss drops leads with gain. A challenger displaces an installed fix only when it is at least 25% heavier and the installed fix passed `hold_time`. Swaps and sheds are capped per round, lowest rank is shed first, and mitigation routes are never shed. A freeze means no installs and no sheds.
+- **Report.** The dry-run report (`GET /api/offload`, Blast radius, `packeteer_offload_*`) gives per router the verdict, default policy, dimensions, pre-checks, version verdict, each fix's state and the volume blind spots ([../mikrotik.md](../mikrotik.md#offload-dry-run-report)).
+
+## Profile interface
+
+| Field | Meaning |
+|---|---|
+| `ID`, `Status` | Registry key; `verified`, `partial` or `unverified` for how far the platform was proven in the lab. |
+| `MaxRun` | Highest run level the platform may reach. |
+| `DefaultPolicy` | Where a prefix no rule covers goes: `out_of_hw`, `in_hw` or `not_applicable`, with the words a report uses. |
+| `Miss` | What a packet does when its route is not in hardware: `cpu_punt`, `drop`, `parent_drop`, `follow_covering`, `flow_cache` or `unknown`. `unknown` is a valid answer. |
+| `Dimensions`, `Cost` | The hardware resources a reader can measure, and the entries one route uses. |
+| `Reader` | Measures the dimensions. An unreadable dimension is unknown, never zero. |
+| `Selection` | How advice reaches the operator: `community_snippet`, `withhold_only` or `observe_flags`. |
+| `Thresholds` | The fractions at which a dimension is "filling up" and "full". |
+| `PreChecks`, `Flow`, `Timing`, `KnownBad` | Configuration that makes offload unreliable, whether per-prefix flow data is needed, how long a change takes to install or age out, and software versions with a documented defect. |
+
+Only `mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware today.
+
+## Default-out and default-in rules
+
+A default route is the one prefix that matches everything, so where it lives decides what a table overflow does.
+
+- **Default OUT of hardware** (`out_of_hw`). The default carries a "keep out of hardware" mark. Every miss goes to the CPU and the full RIB, so a prefix that was withheld or shed is still forwarded correctly by the best learned route. A default seen in hardware raises an alarm and freezes installs and sheds. This is the rule for `mikrotik-l3hw-lpm`, decided 2026-11-22, because a hardware default can capture traffic for more-specific routes that were suppressed (case G1).
+- **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. No shipped profile uses this rule, and the report has no `covered_by_default` state yet. It is in the type so a later profile can declare it.
+- **Not applicable.** Software routers have no table (`none`), and unverified platforms are not evaluated (`refuse`).
+
+Under either rule Packeteer only recommends. It never edits a default's distance or local-pref: [ranked backup defaults](../mikrotik.md#ranked-backup-defaults) print a snippet for review.
+
+## Profile table
+
+| Profile ID | Platforms | Status | Max run | Default | Miss | Selection |
+|---|---|---|---|---|---|---|
+| `none` | Software routers, CPU-only MikroTik, CHR | verified | `report` | not applicable | unknown | `observe_flags` |
+| `refuse` | Nokia 7250/7750, Cisco Nexus 3k/9k, Juniper ACX and non-4600 EX, Extreme, UniFi | unverified | `refuse` | not applicable | unknown | `observe_flags` |
+| `mikrotik-l3hw-lpm` | MikroTik CCR2216, CCR2116 and the CRS models on the same chips (98DX8xxx, 98DX4xxx, 98DX325x, 98CX8410, among them the 98DX8525 of the CCR2216 and the 98DX8216 of the CRS317) | partial | `dry_run` | out of hardware | `cpu_punt` | `community_snippet` |
+
+The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](offload-edge-cases.md#sources)). Platforms in the `refuse` row have no profile because no one has run them in the lab; a new profile needs a reader, fixtures that trigger each pre-check, and a source for every number (see [offload-edge-cases.md](offload-edge-cases.md)).
+
+## Rails
+
+- No real device is read in CI or in this repository's tests. Readers are tested against fakes and a disposable CHR; hardware behavior that a CHR cannot show (it has no switch chip) is marked unverified until a bench run.
+- Credentials for a reader come from environment variables.
+- Documentation prefixes and ASNs only.
+
+## Not built
+
+- `enforce`: installing and withholding for real (#743).
+- Learning the cost of a fix with a different next hop from the change in usage after an install (G7). The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and the next-hop dimension is budgeted on its own.
+- Reading any platform other than RouterOS L3HW.
