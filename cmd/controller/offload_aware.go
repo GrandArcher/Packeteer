@@ -185,6 +185,7 @@ func (r *offloadRouter) refresh(ctx context.Context, limit time.Duration, now fu
 		return
 	}
 	r.snap, r.at, r.err = &mikrotik.Snapshot{L3HW: l}, now(), ""
+	r.eval.Observe(l)
 }
 
 // Report is the dry run as of now, cached for offloadReportTTL.

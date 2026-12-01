@@ -65,6 +65,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		ev.Observe(got)
 		now := time.Now()
 		reps = append(reps, ev.Evaluate(mikrotik.Input{Now: now, Snap: &mikrotik.Snapshot{L3HW: got}, At: now}))
 	}

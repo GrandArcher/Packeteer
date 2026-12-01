@@ -406,6 +406,7 @@ func TestDryRunIPv4CPUGrowthIsOverflow(t *testing.T) {
 		l := healthy()
 		l.Monitor.IPv4RoutesTotal, l.Monitor.IPv4RoutesHW, l.Monitor.IPv4RoutesCPU = total, hw, cpu
 		at = at.Add(time.Minute)
+		e.Observe(l)
 		return e.Evaluate(Input{Now: at, Neighbor: "192.0.2.1", Snap: &Snapshot{L3HW: l}, At: at, Wanted: []offload.Wanted{wantFix("198.51.100.0/24", 0)}})
 	}
 	growth := func(rep offload.RouterReport) string {
@@ -452,14 +453,17 @@ func TestDryRunNoMonitorSetsNoCPUFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	none := routeros.L3HW{Version: "7.25.2"}
-	if rep := e.Evaluate(Input{Now: dryNow, Snap: &Snapshot{L3HW: none}, At: dryNow}); rep.Verdict != offload.VerdictUnavailable {
-		t.Fatalf("verdict = %q", rep.Verdict)
-	}
+	e.Observe(routeros.L3HW{Version: "7.25.2"})
 	l := healthy()
-	l.Monitor.IPv4RoutesCPU = 21
+	l.Monitor.IPv4RoutesTotal, l.Monitor.IPv4RoutesHW, l.Monitor.IPv4RoutesCPU = 27, 6, 21
 	snap := Snapshot{L3HW: l, CPUPathBps: 2_000_000_000, CPUPathKnown: true}
-	if rep := e.Evaluate(Input{Now: dryNow.Add(time.Minute), Snap: &snap, At: dryNow.Add(time.Minute)}); rep.Verdict != offload.VerdictFits {
+	if rep := e.Evaluate(Input{Now: dryNow, Snap: &snap, At: dryNow}); rep.Verdict != offload.VerdictFits {
+		t.Fatalf("verdict = %q findings %+v", rep.Verdict, rep.Findings)
+	}
+	e.Observe(l)
+	l.Monitor.IPv4RoutesTotal, l.Monitor.IPv4RoutesCPU = 527, 521
+	snap.L3HW = l
+	if rep := e.Evaluate(Input{Now: dryNow.Add(time.Minute), Snap: &snap, At: dryNow.Add(time.Minute)}); rep.Verdict != offload.VerdictOverflow {
 		t.Fatalf("verdict = %q findings %+v", rep.Verdict, rep.Findings)
 	}
 }

@@ -20,10 +20,9 @@ type l3hwStage struct {
 	Advanced map[string]any `json:"advanced"`
 }
 
-// replayStages reads each stage, rebuilt from the CCR2216 bench counters in
-// #781, from a fake RouterOS REST API with the L3HW reader, in order, on one
-// dry run, and returns the router report after each.
-func replayStages(t *testing.T, stages []l3hwStage) map[string]offload.RouterReport {
+// benchRouter is a dry run of one CCR2216 behind a fake RouterOS REST API
+// with the L3HW reader.
+func benchRouter(t *testing.T) (*fakeRouterOS, *offloadAware, *offloadRouter) {
 	t.Helper()
 	router := &fakeRouterOS{}
 	rd := openFakeRouterOS(t, router)
@@ -36,21 +35,40 @@ func replayStages(t *testing.T, stages []l3hwStage) map[string]offload.RouterRep
 		t.Fatal(err)
 	}
 	oa.routers = []*offloadRouter{r}
+	return router, oa, r
+}
 
+// poll serves the stage's monitor replies and reads the router once.
+func poll(t *testing.T, router *fakeRouterOS, oa *offloadAware, r *offloadRouter, s l3hwStage) {
+	t.Helper()
+	mon, _ := json.Marshal([]any{s.Monitor})
+	adv, _ := json.Marshal([]any{s.Advanced})
+	router.mu.Lock()
+	router.monitor, router.advanced = string(mon), string(adv)
+	router.mu.Unlock()
+	r.refresh(t.Context(), time.Minute, oa.now, oa.log)
+}
+
+// report is the router's dry-run report, decided again.
+func report(t *testing.T, oa *offloadAware, stage string) offload.RouterReport {
+	t.Helper()
+	oa.at = time.Time{}
+	rep := oa.Report()
+	if len(rep.Routers) != 1 || rep.Routers[0].Error != "" {
+		t.Fatalf("stage %s: report = %+v", stage, rep)
+	}
+	return rep.Routers[0]
+}
+
+// replayStages polls each stage, rebuilt from the CCR2216 bench counters in
+// #781, in order, on one dry run, and returns the router report after each.
+func replayStages(t *testing.T, stages []l3hwStage) map[string]offload.RouterReport {
+	t.Helper()
+	router, oa, r := benchRouter(t)
 	out := map[string]offload.RouterReport{}
 	for _, s := range stages {
-		mon, _ := json.Marshal([]any{s.Monitor})
-		adv, _ := json.Marshal([]any{s.Advanced})
-		router.mu.Lock()
-		router.monitor, router.advanced = string(mon), string(adv)
-		router.mu.Unlock()
-		r.refresh(t.Context(), time.Minute, oa.now, oa.log)
-		oa.at = time.Time{}
-		rep := oa.Report()
-		if len(rep.Routers) != 1 || rep.Routers[0].Error != "" {
-			t.Fatalf("stage %s: report = %+v", s.Stage, rep)
-		}
-		out[s.Stage] = rep.Routers[0]
+		poll(t, router, oa, r, s)
+		out[s.Stage] = report(t, oa, s.Stage)
 	}
 	assertOnlyReads(t, router)
 	return out
@@ -113,6 +131,19 @@ func TestOffloadOverflowOnTheCCR2216Bench(t *testing.T) {
 		if spill := got["95000"]; !slices.Contains(findingCodes(spill), mikrotik.CodeSHWP) || spill.Counters.IPv4RoutesCPU != 26086 {
 			t.Errorf("spill stage: counters %+v findings %v", spill.Counters, findingCodes(spill))
 		}
+	})
+
+	// Every poll counts, not only those a report reads: the first report
+	// after the ramp past the cliff is overflow.
+	t.Run("spill before the first report", func(t *testing.T) {
+		router, oa, r := benchRouter(t)
+		for _, s := range bench.IPv4Ramp[:3] {
+			poll(t, router, oa, r, s)
+		}
+		if got := report(t, oa, "92000"); got.Verdict != offload.VerdictOverflow || !slices.Contains(findingCodes(got), mikrotik.CodeCPUGrowth) {
+			t.Errorf("verdict %q findings %v", got.Verdict, findingCodes(got))
+		}
+		assertOnlyReads(t, router)
 	})
 
 	t.Run("ipv6 share", func(t *testing.T) {

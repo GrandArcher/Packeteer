@@ -32,8 +32,9 @@ type Evaluator struct {
 	seenAt    time.Time
 	changedAt time.Time
 
-	// cpuFloor is the fewest IPv4 routes on the CPU in a whole reading, once
-	// cpuSeen. More than that means routes spilled out of hardware.
+	// cpuFloor is the fewest IPv4 routes on the CPU in a whole reading
+	// Observe took, once cpuSeen. More than that means routes spilled out of
+	// hardware.
 	cpuFloor int64
 	cpuSeen  bool
 }
@@ -201,21 +202,33 @@ func isHostEntry(p netip.Prefix) bool {
 	return p.Addr().Is4() && p.Bits() == 32
 }
 
-// cpuGrowth reports whether more IPv4 routes ride the CPU than in the
-// reading with the fewest, and adds a freezing finding when they do. On a
-// CCR2216 (RouterOS 7.25, #781) routes past the IPv4 cliff and past the
-// next-hop cap stopped counting as hardware-offloaded while
-// ipv4-shortest-hw-prefix was still 0, and the cliff did not follow
-// lpm-usage, so this count is the earliest spill signal. A route the chip
-// never offloads (a connected route off the switch, a suppressed static)
-// raises it too: the report errs towards overflow. Only a whole reading,
-// whose hardware and CPU counts add up to a total above 0, sets the floor: a
-// missing field reads as 0 and would hide every later spill.
-func (e *Evaluator) cpuGrowth(a *Assessment, m routeros.Monitor) bool {
-	whole := m.IPv4RoutesTotal > 0 && m.IPv4RoutesHW+m.IPv4RoutesCPU == m.IPv4RoutesTotal
-	if whole && (!e.cpuSeen || m.IPv4RoutesCPU < e.cpuFloor) {
+// Observe takes every successful poll of the router, whether or not a
+// report is read then, so the CPU floor is the fewest IPv4 routes on the CPU
+// of every reading and a spill before the first report still shows. Only a
+// whole reading, whose hardware and CPU counts add up to a total above 0,
+// sets the floor: a missing field reads as 0 and would hide every later
+// spill.
+func (e *Evaluator) Observe(l routeros.L3HW) {
+	m := l.Monitor
+	if !l.Applicable || m.IPv4RoutesTotal <= 0 || m.IPv4RoutesHW+m.IPv4RoutesCPU != m.IPv4RoutesTotal {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.cpuSeen || m.IPv4RoutesCPU < e.cpuFloor {
 		e.cpuFloor, e.cpuSeen = m.IPv4RoutesCPU, true
 	}
+}
+
+// cpuGrowth reports whether more IPv4 routes ride the CPU than the floor
+// Observe keeps, and adds a freezing finding when they do. On a CCR2216
+// (RouterOS 7.25, #781) routes past the IPv4 cliff and past the next-hop cap
+// stopped counting as hardware-offloaded while ipv4-shortest-hw-prefix was
+// still 0, and the cliff did not follow lpm-usage, so this count is the
+// earliest spill signal. A route the chip never offloads (a connected route
+// off the switch, a suppressed static) raises it too: the report errs
+// towards overflow.
+func (e *Evaluator) cpuGrowth(a *Assessment, m routeros.Monitor) bool {
 	if !e.cpuSeen || m.IPv4RoutesCPU <= e.cpuFloor {
 		return false
 	}
