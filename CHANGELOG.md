@@ -15,6 +15,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 - offload_aware dry run: per-router report of budget, pre-checks, version verdict and fix states (`GET /api/offload`, Blast radius, `packeteer_offload_*` metrics); reports only, in any mode (#738).
 - offload_aware: ranks a router's defaults by volume-weighted loss/RTT, with a review-only distance or local-pref snippet, failover plans, and a freeze while the active default settles (#739).
 - `packeteer -snippet mikrotik`: offload_community rules set suppress-hw-offload and keep the community off eBGP, review only; CHR proves apply and no leak; flip needs a switch-chip router (#740).
+- Docs: offload-aware design, cross-vendor edge-case catalog with sources, MikroTik CCR2216/CCR2116 setup guide, and a FEATURES row; dry run only, `enforce` not available (#741).
 
 ### Fixed
 

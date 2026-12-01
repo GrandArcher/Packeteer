@@ -8,6 +8,7 @@ This guide grows with each milestone. It currently covers:
 4. **Traffic Flow** (NetFlow / IPFIX) so Packeteer can pick probe targets from real traffic, and optionally score failing destinations: below.
 5. **Port mirroring** for the `span` source (passive problem detection): below.
 6. **SNMP** so Packeteer can read interface counters for 95th-percentile tracking: below. The community stays in the container environment.
+7. **Offload-aware mode** for routers with a hardware routing table (CCR2216, CCR2116), dry run only: [below](#offload-aware-setup-ccr2216-and-ccr2116).
 
 ## iBGP session to Packeteer
 
@@ -118,6 +119,49 @@ The login comes from the same environment variables as the router check. RouterO
 `go run ./lab/checkl3hw -url https://192.0.2.254` prints the reading as JSON, and with `-dryrun` reads twice and prints the dry-run report of each read (login from `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`). Tests use a fake REST server with documented outputs: a CCR2216 with 942,338 routes and 942,326 in hardware, one with 37,729 in hardware at shortest prefix 30 and `lpm-cap` 27200, and a table of 174,000 routes with none in hardware at prefix 24 and next hops 8192 of 8192.
 
 Rollback: nothing is configured by the reader. Remove the user and group above if you made them; revert #736 to drop the code.
+
+## Offload-aware setup (CCR2216 and CCR2116)
+
+For a router whose switch chip forwards from a small hardware table (the CCR2216, the CCR2116 and the CRS models on the same chips). Design: [design/offload-aware.md](design/offload-aware.md). Every case below has a source in [design/offload-edge-cases.md](design/offload-edge-cases.md); a claim with no public source is marked unverified there.
+
+The mode is opt-in and off by default, and in v1.14 it is dry run only: it reads the router and reports. `enforce` is not available. It changes no decision, announces nothing, and Packeteer never writes router config or touches a default route. Try it on a lab router first.
+
+1. **Read-only REST group.** Make the user and group from [Hardware routing (L3HW) reader](#hardware-routing-l3hw-reader) (`read,api,rest-api,!sensitive,!write,!policy`) and export the login in the container as `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`. The reader sends GET requests and two monitor `once` POSTs.
+2. **Config.** Add the block below to the mounted file, with `mode` as you have it (`observe` stays the default) and a router that is already in `bgp.neighbors`:
+
+   ```yaml
+   offload_aware:
+     enabled: true
+     run: dry_run
+     routers:
+       - neighbor: 192.0.2.254
+         profile: mikrotik-l3hw-lpm
+         reader: routeros
+         model: ccr2216                 # or ccr2116
+         url: https://192.0.2.254
+         username_env: PACKETEER_ROUTER_READ_USER
+         password_env: PACKETEER_ROUTER_READ_PASSWORD
+         volume_source: flows           # optional: a sources entry, see the Traffic-Flow warning
+         offload_community: "64512:777"  # optional, for the snippet
+   ```
+
+   `packeteer -check` refuses a bad block ([CONFIG.md](CONFIG.md#offload_aware)). The block is restart-only.
+3. **Snippet (optional).** With `offload_community` set, `packeteer -snippet mikrotik` prints the [`suppress-hw-offload` rules](#hardware-offload-selection-snippet) next to the iBGP session. Read them and apply them yourself. Default routes must stay out of hardware: the rule for `ebgp-in` and `suppress-hw-offload=yes` on a static default.
+4. **Read the report** at `GET /api/offload`, in the Blast radius panel, or in `packeteer_offload_*` ([below](#offload-dry-run-report)).
+
+Warnings:
+
+- **Firewall bypass.** Hardware-routed packets skip the CPU, so firewall and NAT rules do not see them ([MikroTik manual](https://manual.mikrotik.com/docs/bridging-and-switching/l3-hardware-offloading): "choose either HW-accelerated routing or firewall"); mangle is not mentioned there, so it is unverified (G14 in the [catalog](design/offload-edge-cases.md)). The profile freezes while such rules are enabled. Mixed `l3-hw-offloading` settings on the ports can bypass the firewall too.
+- **Traffic-Flow blind spot.** Traffic-Flow does not report hardware-offloaded traffic, so it cannot rank fixes by volume or measure the CPU path. Name a `volume_source` (sFlow or IPFIX from another device) to get volume ranking; without one the report says so and ranks by path gain.
+- **VRF, VRRP and policy routing.** The profile does not model a VRF other than `main`, a VRRP interface, a routing rule or a `mark-routing` rule, and freezes while any is present. The manual lists hardware VRF and VRRP (master state) on these chips, so the freeze is caution, not a claim that they are never offloaded.
+- **IPv6 is off by default** (unverified: the manual states no default, see M7 in the [catalog](design/offload-edge-cases.md)). `ipv6-hw` has to be on for IPv6 routes to use the hardware table, and then IPv6 shares the IPv4 pool. The profile reads `ipv6-hw` from the router: while it is off an IPv6 fix is shown as `software` and gets no headroom. The `ipv6_offload` key does not change this.
+- **One hardware bridge, no VLAN interface on a port or bond, bonds in `802.3ad` or `balance-xor`.** Anything else freezes the budget.
+- **Default routes stay out of hardware.** A default with the `H` flag set raises an alarm and freezes installs and sheds.
+- **Old RouterOS.** 7.2 and older are refused, older than 7.10 is report only, and 7.16 to 7.18 warn. These version rules are unverified.
+
+What the dry run shows: per router the verdict (`fits`, `overflow`, `frozen`, or no reading), the default policy and whether it is met, LPM, next-hop and CPU-path headroom with the age of each reading, every pre-check finding and freeze, the version verdict, and each fix as `offload`, `withhold`, `blocked` or `software`. Details are in the sections below.
+
+Rollback: `offload_aware.enabled: false` and a restart. Remove the read-only user and group on the router if you made them. Nothing else was written.
 
 ## Offload profile mikrotik-l3hw-lpm
 
