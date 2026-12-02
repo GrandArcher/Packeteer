@@ -18,7 +18,7 @@ func ageOf(s float64) *float64 { return &s }
 
 func sampleOffload() offload.DryRunReport {
 	return offload.DryRunReport{Run: "dry_run", Routers: []offload.RouterReport{{
-		Neighbor: "192.0.2.1", Profile: "mikrotik-l3hw-lpm", Verdict: offload.VerdictPartial,
+		Neighbor: "192.0.2.1", Profile: "mikrotik-l3hw-lpm", Verdict: offload.VerdictOverflow,
 		Dimensions: []offload.DimensionReport{
 			{Dimension: offload.FIBv4, Known: true, Used: 27200, Cap: 27200, ReadingAgeSeconds: ageOf(12)},
 			{Dimension: offload.NextHops, Known: true, Used: 93, Cap: 8192, ReadingAgeSeconds: ageOf(12)},
@@ -52,7 +52,7 @@ func TestOffloadEndpoint(t *testing.T) {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body)
 	}
 	r := routers[0].(map[string]any)
-	if r["verdict"] != "partial_default_on_cpu" || r["neighbor"] != "192.0.2.1" || len(r["fixes"].([]any)) != 2 {
+	if r["verdict"] != "overflow" || r["neighbor"] != "192.0.2.1" || len(r["fixes"].([]any)) != 2 {
 		t.Fatalf("router = %v", r)
 	}
 }

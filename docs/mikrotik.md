@@ -81,7 +81,7 @@ RouterOS offers the graceful-restart capability (`gr` under `local.capabilities`
 
 The same job runs the read-only router check (`preflight.router_check` type `routeros`, GET requests only) as a `read`-group user: see [onboarding.md](onboarding.md#read-only-router-check).
 
-The job then reads the CHR with the L3HW reader below (`lab/checkl3hw`): a CHR has no switch chip, so the reader reports `applicable: false`, and `/export` is the same before and after.
+The job then reads the CHR with the L3HW reader below (`lab/checkl3hw`): a CHR has no switch chip, so the reader reports `applicable: false`, two dry runs on it (`-dryrun`) read `unavailable` and never `overflow`, and `/export` is the same before and after.
 
 It then runs non-BGP mode ([nonbgp.md](nonbgp.md), #300) with the `mikrotik` steerer, the BGP speakers stopped, logged in as a user of a `read,write,api,rest-api` group made for the run ([lab/chr/packeteer-nonbgp.yaml](../lab/chr/packeteer-nonbgp.yaml), inject with `nonbgp.install_routes: true`, lab only). RouterOS gets exactly one static route, `203.0.113.0/24` via 192.0.2.2 with the comment `packeteer-steer`, active; SIGTERM removes it; after SIGKILL it stays, and the next start, with no flow, sweeps it.
 
@@ -116,7 +116,7 @@ The login comes from the same environment variables as the router check. RouterO
 /user add name=pk-reader group=pk-l3hw-read password="<set on the router, never in git>"
 ```
 
-`go run ./lab/checkl3hw -url https://192.0.2.254` prints the reading as JSON (login from `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`). Tests use a fake REST server with documented outputs: a CCR2216 with 942,338 routes and 942,326 in hardware, one with 37,729 in hardware at shortest prefix 30 and `lpm-cap` 27200, and a table of 174,000 routes with none in hardware at prefix 24 and next hops 8192 of 8192.
+`go run ./lab/checkl3hw -url https://192.0.2.254` prints the reading as JSON, and with `-dryrun` reads twice and prints the dry-run report of each read (login from `PACKETEER_ROUTER_READ_USER` and `PACKETEER_ROUTER_READ_PASSWORD`). Tests use a fake REST server with documented outputs: a CCR2216 with 942,338 routes and 942,326 in hardware, one with 37,729 in hardware at shortest prefix 30 and `lpm-cap` 27200, and a table of 174,000 routes with none in hardware at prefix 24 and next hops 8192 of 8192.
 
 Rollback: nothing is configured by the reader. Remove the user and group above if you made them; revert #736 to drop the code.
 
@@ -159,7 +159,7 @@ Warnings:
 - **Default routes stay out of hardware.** A default with the `H` flag set raises an alarm and freezes installs and sheds.
 - **Old RouterOS.** 7.2 and older are refused, older than 7.10 is report only, and 7.16 to 7.18 warn. These version rules are unverified.
 
-What the dry run shows: per router the verdict (`fits`, `partial offload, default on CPU`, `nexthop exhausted`, `frozen`), the default policy and whether it is met, LPM, next-hop and CPU-path headroom with the age of each reading, every pre-check finding and freeze, the version verdict, and each fix as `offload`, `withhold`, `blocked` or `software`. Details are in the sections below.
+What the dry run shows: per router the verdict (`fits`, `overflow`, `frozen`, or no reading), the default policy and whether it is met, LPM, next-hop and CPU-path headroom with the age of each reading, every pre-check finding and freeze, the version verdict, and each fix as `offload`, `withhold`, `blocked` or `software`. Details are in the sections below.
 
 Rollback: `offload_aware.enabled: false` and a restart. Remove the read-only user and group on the router if you made them. Nothing else was written.
 
@@ -181,7 +181,7 @@ With `offload_aware.enabled: true` and `profile: mikrotik-l3hw-lpm` (#738), Pack
 
 Read it at `GET /api/offload` ([API.md](API.md)), in the Blast radius panel of Settings, and in `/metrics` (`packeteer_offload_*`). Per router it shows:
 
-- **Verdict.** `fits` (no freeze, nothing cut short), `partial offload, default on CPU` (`ipv4-shortest-hw-prefix` above 0: the chip already pushed short prefixes, the default included, to the CPU), `nexthop exhausted` (`nexthop-usage` at `nexthop-cap`), `frozen` (any other freeze), or no reading.
+- **Verdict.** `fits` (no freeze, nothing cut short), `overflow`, `frozen` (any other freeze), or no reading. `overflow` comes from the router's own spill signals, not from `lpm-usage`: `ipv4-shortest-hw-prefix` above 0, `nexthop-usage` at `nexthop-cap`, or more IPv4 routes on the CPU (`ipv4-routes-cpu`) than the fewest seen in any poll since Packeteer started, read or not, counting only polls whose hardware and CPU counts add up to the total (finding `ipv4_cpu_growth`). Each also freezes. On a CCR2216 with RouterOS 7.25 (#781) the IPv4 table stopped near 91,500 /24s while `ipv4-shortest-hw-prefix` was still 0, and 80,000 IPv4 /24s plus 16,000 IPv6 /48s all fit, so no `lpm-usage` budget predicts that cliff. A route the chip never offloads (a connected route off the switch, a static with `suppress-hw-offload`, or a Packeteer route that the [offload selection snippet](#hardware-offload-selection-snippet) keeps off the chip) also raises `ipv4-routes-cpu`: the verdict stays `overflow` until the count falls back or Packeteer restarts. A router that has already spilled with `ipv4-shortest-hw-prefix` 0 when Packeteer starts sets the floor, so that spill is not seen.
 - **Profile, status and run level.** The level is the lower of `dry_run` and what the RouterOS version allows; a version that refuses or reports only blocks every fix.
 - **Default policy and whether it is met.** Met when every default route read carries `suppress-hw-offload=yes` and has no `H` flag.
 - **Dimensions.** Used, cap, reserve and free for the LPM, next hops and, with a volume source, the CPU path, each with the age of its reading and why it is not trusted (missing, stale or insane).
@@ -211,7 +211,7 @@ Rollback: nothing is configured or written. Revert #739 to drop it.
 
 With `offload_aware.enabled: true` and an `offload_community` on a router entry (#740), `packeteer -snippet mikrotik` (and Settings, `POST /api/snippets`) adds RouterOS filter rules that turn the community into the hardware decision. The text is for operator review: Packeteer never applies it and never writes router config. Without the setting, or with `offload_aware` off, the snippet is unchanged, and no other vendor's snippet changes.
 
-- **Packeteer routes.** Two rules on `packeteer-in`, before the accept: a route with the Packeteer community gets `set suppress-hw-offload yes`, and one that also carries `offload_community` gets `set suppress-hw-offload no`. Both only set the attribute; the accept and reject decide as before, so a route with the offload community but not the Packeteer community is still rejected. RouterOS fills hardware by install order, so which routes are marked is the decision.
+- **Packeteer routes.** Two rules on `packeteer-in`, before the accept: a route with the Packeteer community gets `set suppress-hw-offload yes`, and one that also carries `offload_community` gets `set suppress-hw-offload no`. Both only set the attribute; the accept and reject decide as before, so a route with the offload community but not the Packeteer community is still rejected. RouterOS fills hardware by install order, so which routes are marked is the decision. Packeteer does not attach `offload_community` yet, so every Packeteer route stays on the CPU and, once announced, raises `ipv4-routes-cpu` and turns the dry-run verdict to `overflow`.
 - **Defaults.** A rule for `ebgp-in` (rename it to the input chain of each transit connection): `if (dst == 0.0.0.0/0) { set suppress-hw-offload yes }`, and the same for `::/0` when the session or a provider is IPv6. A static default needs `suppress-hw-offload=yes` on the route itself.
 - **Never exported.** `ebgp-out` rejects the offload community, as it does the Packeteer community, so the filter does not rely on `no-export` alone.
 

@@ -22,6 +22,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 - Offload dry run: the `vrf` pre-check no longer freezes a RouterOS router that has only the main table; an extra VRF still freezes (#771).
 - Offload dry run: a RouterOS 7.25.2 L3HW monitor with no `state` field no longer freezes as `l3hw_disabled` while the chip is offloading; a bad state or error code still does (#772).
 - Offload dry run on `mikrotik-l3hw-lpm`: an IPv4 /32 is a host entry (`ipv4-hosts`), no longer charged to the LPM dimension (#773).
+- Offload dry run: verdict `overflow` (replaces `partial_default_on_cpu`, `nexthop_exhausted`) when `ipv4-routes-cpu` grows, `ipv4-shortest-hw-prefix` is above 0, or next hops hit the cap (#781).
 
 ## [1.13.0] - 2026-11-22
 

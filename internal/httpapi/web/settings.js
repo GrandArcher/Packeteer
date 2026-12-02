@@ -2680,8 +2680,7 @@ function renderBlast(rep, root) {
 
 var offloadVerdicts = {
   fits: "fits",
-  partial_default_on_cpu: "partial offload, default on CPU",
-  nexthop_exhausted: "nexthop exhausted",
+  overflow: "overflow",
   frozen: "frozen",
   unavailable: "no reading"
 };

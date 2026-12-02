@@ -12,11 +12,9 @@ import (
 const (
 	// VerdictFits: nothing freezes and nothing is cut short; fixes may still be withheld for lack of room.
 	VerdictFits = "fits"
-	// VerdictPartial: the chip already pushed short prefixes to the CPU, and
-	// the default route rides the CPU path too.
-	VerdictPartial = "partial_default_on_cpu"
-	// VerdictNexthopExhausted: every next-hop entry of the chip is used.
-	VerdictNexthopExhausted = "nexthop_exhausted"
+	// VerdictOverflow: the router's own counters show the chip ran out of
+	// room: routes spilled to the CPU or every next-hop entry is used.
+	VerdictOverflow = "overflow"
 	// VerdictFrozen: a pre-check, version rule or budget freeze stops installs.
 	VerdictFrozen = "frozen"
 	// VerdictUnavailable: no usable reading of the router.

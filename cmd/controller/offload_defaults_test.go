@@ -16,16 +16,20 @@ import (
 )
 
 // fakeRouterOS is a RouterOS REST API with a switch chip and two static
-// defaults, with documentation addresses. It records every request.
+// defaults, with documentation addresses. It records every request. A
+// non-empty monitor or advanced replaces that monitor reply.
 type fakeRouterOS struct {
-	mu   sync.Mutex
-	seen []string
+	mu       sync.Mutex
+	seen     []string
+	monitor  string
+	advanced string
 }
 
 func (f *fakeRouterOS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.seen = append(f.seen, r.Method+" "+r.URL.RequestURI()+" "+string(body))
+	monitor, advanced := f.monitor, f.advanced
 	f.mu.Unlock()
 	sw := "/interface/ethernet/switch"
 	bodies := map[string]string{
@@ -50,6 +54,12 @@ func (f *fakeRouterOS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"dst-address":"0.0.0.0/0","gateway":"192.0.2.2","distance":"2","belongs-to":"Static route","inactive":"true","suppress-hw-offload":"true"}]`,
 		"GET /ipv6/route?dst-address=::/0": `[]`,
 	}
+	if monitor != "" {
+		bodies["POST "+sw+"/l3hw-settings/monitor"] = monitor
+	}
+	if advanced != "" {
+		bodies["POST "+sw+"/l3hw-settings/advanced/monitor"] = advanced
+	}
 	out, ok := bodies[r.Method+" "+strings.TrimPrefix(r.URL.RequestURI(), "/rest")]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -64,15 +74,7 @@ func (f *fakeRouterOS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestOffloadDefaultsNeverWriteToTheRouter(t *testing.T) {
 	lab := startOffloadLab(t, config.ModeObserve, labL3HW())
 	router := &fakeRouterOS{}
-	srv := httptest.NewServer(router)
-	t.Cleanup(srv.Close)
-	rd, err := routeros.Open(mikrotik.RESTConfig(config.OffloadRouter{URL: srv.URL, UsernameEnv: "PK_L3HW_USER", PasswordEnv: "PK_L3HW_PASSWORD"}),
-		plugin.Env{Getenv: func(k string) string {
-			return map[string]string{"PK_L3HW_USER": "pk-reader", "PK_L3HW_PASSWORD": "lab-only"}[k]
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rd := openFakeRouterOS(t, router)
 	oa, r := lab.oa, lab.router
 	r.read = rd.ReadL3HW
 	oa.quality, oa.nextHops = lab.src.qualitySamples, lab.src.nextHops
@@ -88,7 +90,28 @@ func TestOffloadDefaultsNeverWriteToTheRouter(t *testing.T) {
 		!strings.Contains(d.Snippet, "gateway=192.0.2.1] distance=2 suppress-hw-offload=yes") {
 		t.Fatalf("providers %+v snippet:\n%s", d.Providers, d.Snippet)
 	}
+	assertOnlyReads(t, router)
+}
 
+// openFakeRouterOS serves router and returns the L3HW reader for it.
+func openFakeRouterOS(t *testing.T, router *fakeRouterOS) *routeros.Reader {
+	t.Helper()
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+	rd, err := routeros.Open(mikrotik.RESTConfig(config.OffloadRouter{URL: srv.URL, UsernameEnv: "PK_L3HW_USER", PasswordEnv: "PK_L3HW_PASSWORD"}),
+		plugin.Env{Getenv: func(k string) string {
+			return map[string]string{"PK_L3HW_USER": "pk-reader", "PK_L3HW_PASSWORD": "lab-only"}[k]
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rd
+}
+
+// assertOnlyReads fails unless the router was read, and only with GETs and
+// monitor reads with once.
+func assertOnlyReads(t *testing.T, router *fakeRouterOS) {
+	t.Helper()
 	router.mu.Lock()
 	defer router.mu.Unlock()
 	if len(router.seen) == 0 {

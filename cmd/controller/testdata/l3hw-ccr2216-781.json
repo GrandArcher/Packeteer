@@ -1,0 +1,39 @@
+{
+  "note": "L3HW monitor and advanced monitor replies of a CCR2216 on RouterOS 7.25 in the shape the REST API returns, one per stage of the #781 bench: an IPv4 /24 ramp, an IPv6 /48 share and the next-hop cap. Rebuilt, not captured raw: the counters #781 states are kept; the rest are filled in to match them (about 0.177 lpm-usage per route, the IPv4 cliff near 91,500 routes). #781 gives only one ipv4-routes-cpu count (26086 at 95000); every other ipv4-routes-cpu value, including 521 at 92000 and 2021 at nexthop-8192, is filled in.",
+  "ipv4_ramp": [
+    {"stage": "idle",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "6", "ipv4-routes-total": "27", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "87", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "13"}},
+    {"stage": "91000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "91006", "ipv4-routes-total": "91027", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "90", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "16080"}},
+    {"stage": "92000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "521", "ipv4-routes-hw": "91506", "ipv4-routes-total": "92027", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "90", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "16168"}},
+    {"stage": "92500",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "1021", "ipv4-routes-hw": "91506", "ipv4-routes-total": "92527", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "90", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "16168"}},
+    {"stage": "95000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "26086", "ipv4-routes-hw": "68941", "ipv4-routes-total": "95027", "ipv4-shortest-hw-prefix": "24", "nexthop-cap": "8192", "nexthop-usage": "90", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "12182"}},
+    {"stage": "recovered",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "6", "ipv4-routes-total": "27", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "87", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "13"}}
+  ],
+  "ipv6_share": [
+    {"stage": "ipv4-80000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "80006", "ipv4-routes-total": "80027", "ipv4-shortest-hw-prefix": "0", "ipv6-routes-cpu": "0", "ipv6-routes-hw": "0", "ipv6-routes-total": "0", "nexthop-cap": "8192", "nexthop-usage": "90", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "14136"}},
+    {"stage": "ipv6-16000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "80006", "ipv4-routes-total": "80027", "ipv4-shortest-hw-prefix": "0", "ipv6-routes-cpu": "0", "ipv6-routes-hw": "16000", "ipv6-routes-total": "16000", "nexthop-cap": "8192", "nexthop-usage": "92", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "16966"}}
+  ],
+  "nexthop_cap": [
+    {"stage": "nexthop-8000",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "21", "ipv4-routes-hw": "40006", "ipv4-routes-total": "40027", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "8000", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "7070"}},
+    {"stage": "nexthop-8192",
+     "monitor": {"ipv4-hosts": "4", "ipv4-routes-cpu": "2021", "ipv4-routes-hw": "40006", "ipv4-routes-total": "42027", "ipv4-shortest-hw-prefix": "0", "nexthop-cap": "8192", "nexthop-usage": "8192", "route-queue-size": "0"},
+     "advanced": {"error-code": "0", "lpm-cap": "27200", "lpm-usage": "7070"}}
+  ]
+}

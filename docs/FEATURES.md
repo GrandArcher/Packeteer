@@ -38,6 +38,7 @@ Milestones:
   - A read-only RouterOS hardware routing (L3HW) reader (#736) reads the monitor, settings, switch ports, policy routing, and default routes over the REST API with GET and monitor `once` only. The `mikrotik-l3hw-lpm` profile (#737) turns that reading into the LPM, next-hop and CPU-path budget dimensions, the pre-checks, the default-out-of-hardware freeze and the RouterOS version rules, at most as dry_run. The dry-run report (#738) polls the reader and shows, per router, the verdict, default policy, budget dimensions with reading age, pre-checks, version verdict, each fix's state, the named volume source with its blind spots and the hardware-forwarded share, in `GET /api/offload`, the Blast radius panel and `packeteer_offload_*` metrics.
   - The report also ranks the router's default routes, offers a review-only snippet and failover plans, and freezes while the active default settles (#739).
   - The MikroTik snippet adds, for a router with an `offload_community`, the review-only `suppress-hw-offload` rules keyed on it (#740).
+  - The dry-run verdict is `overflow` when the router's own counters show a spill (`ipv4-routes-cpu` growth, `ipv4-shortest-hw-prefix` above 0) or the next-hop cap (#781).
   - It only reports and prints text, in every mode; a config without an `offload_aware` entry behaves as before.
 
 ## Summary
