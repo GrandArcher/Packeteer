@@ -15,7 +15,7 @@ import (
 // follows the default. Such a platform forwards correctly only if every route
 // the router must hold fits the table, so the check is one of fit, not of
 // headroom. It is pure and plans nothing on the router: it names the fixes
-// that need a slot, the ones the covering route already serves, and the ones
+// that need a slot, the ones the learned route of the prefix already serves, and the ones
 // with no room, and it refuses the router when the table cannot be held.
 // Packeteer never supplies a default, an aggregate or a filler route: a
 // prefix is only ever named from the learned RIB view and a wanted fix.
@@ -31,7 +31,7 @@ const (
 	// StateCovered: the learned route of the fix's prefix already has its
 	// next-hop set, so the fix is not announced.
 	StateCovered DefaultInState = "covered"
-	// StateNeedsSlot: the fix differs from its covering route and fits.
+	// StateNeedsSlot: the fix differs from the learned route of its prefix and fits.
 	StateNeedsSlot DefaultInState = "needs_slot"
 	// StateWithheld: the fix gets no slot: no room, or it cannot be planned.
 	StateWithheld DefaultInState = "withheld"
@@ -255,7 +255,8 @@ func sortStates(s []DefaultInFixState) {
 
 // EvaluateDefaultIn computes the required set R of a default-in router: every
 // route of the learned RIB, the defaults among them, plus every wanted fix
-// whose next-hop set differs from the nearest covering route's. It refuses
+// whose next-hop set differs from the learned route of its own prefix (the
+// view excludes Packeteer's own announcements). It refuses
 // the router when the RIB is incomplete, a family has no default, a cap is
 // unknown or frozen, or cost(R) + reserve is over the cap on a dimension.
 // An error is a malformed input, such as a prefix listed twice.

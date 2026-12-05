@@ -31,7 +31,7 @@ Some routers forward from a small hardware table and send everything else throug
 - **Fit test.** On every dimension that counts routes (`fib_v4`, `fib_v6`, `next_hops`, `ecmp_groups`), `cost(R) + reserve <= cap`. Otherwise the router is refused: "router cannot forward this table correctly; Packeteer will not add routes", with the numbers.
 - **Refuse also when** the learned RIB is incomplete, the view has no routes, a family with routes has no default of its own, a cap is unknown, or the budget is frozen. A zero entry cost or shared IPv6 weight is an input error, not a fit. Installed fixes count first, so a table already over the cap by its fixes refuses.
 - **Fix states.** `covered` (same next hops as the learned route of its prefix: not announced), `needs_slot`, `withheld` (no room, not exactly a prefix of the RIB view, or a default).
-- **Shedding stays allowed.** Under a refusal every installed fix is listed to come out, since that only lowers R; outside one, an installed fix that became covered is listed.
+- **Shedding stays allowed.** Under a refusal every installed fix is listed to come out, since that only lowers R; outside one, an installed fix that became covered, or is no longer a RIB prefix, is listed.
 - **Never supplies a route.** Only a prefix that is exactly in the RIB view can need a slot: a default, an aggregate or a filler is withheld. A missing default refuses; it is never invented.
 
 ## Profile interface
