@@ -1,0 +1,24 @@
+RP/0/RSP0/CPU0:router# show cef resource
+Thu Dec  3 10:25:11.469 UTC
+CEF resource availability summary state: GREEN
+  ipv4 shared memory resource:
+    CurrMode RED, CurrUtil 97%
+    CurrAvail 1874526208 bytes, MaxAvail 1875693568 bytes
+  ipv6 shared memory resource:
+    CurrMode GREEN, CurrUtil 0%
+    CurrAvail 1874526208 bytes, MaxAvail 1875693568 bytes
+  mpls shared memory resource:
+    CurrMode GREEN, CurrUtil 0%
+    CurrAvail 1874526208 bytes, MaxAvail 1875693568 bytes
+  common shared memory resource:
+    CurrMode GREEN, CurrUtil 0%
+    CurrAvail 1874526208 bytes, MaxAvail 1875693568 bytes
+  TABLE hardware resource: GREEN
+  LEAF hardware resource: GREEN
+  LOADINFO hardware resource: GREEN
+  NHINFO hardware resource: GREEN
+  LABEL_INFO hardware resource: GREEN
+  IDB hardware resource: GREEN
+  FRR_NHINFO hardware resource: GREEN
+  LDSH_ARRAY hardware resource: GREEN
+  RSRC_MON hardware resource: GREEN

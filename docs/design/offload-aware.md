@@ -48,14 +48,14 @@ Some routers forward from a small hardware table and send everything else throug
 | `Thresholds` | The fractions at which a dimension is "filling up" and "full". |
 | `PreChecks`, `Flow`, `Timing`, `KnownBad` | Configuration that makes offload unreliable, whether per-prefix flow data is needed, how long a change takes to install or age out, and software versions with a documented defect. |
 
-Only `mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware today.
+`mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware up to `dry_run`. `cisco-asr9k` (`internal/offload/asr9k`) fills it at `report`: a read-only reader and an assessment, no planning.
 
 ## Default-out and default-in rules
 
 A default route is the one prefix that matches everything, so where it lives decides what a table overflow does.
 
 - **Default OUT of hardware** (`out_of_hw`). The default carries a "keep out of hardware" mark. Every miss goes to the CPU and the full RIB, so a prefix that was withheld or shed is still forwarded correctly by the best learned route. A default seen in hardware raises an alarm and freezes installs and sheds. This is the rule for `mikrotik-l3hw-lpm`, decided 2026-11-22, because a hardware default can capture traffic for more-specific routes that were suppressed (case G1).
-- **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. No shipped profile uses this rule, and the report has no `covered_by_default` state yet. It is in the type so a later profile can declare it. The shared logic for such a profile is [below](#default-in-core).
+- **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. Only `cisco-asr9k` declares it, and it stops at `report`: the dry-run report has no `covered_by_default` state yet, so nothing is planned under this rule. The shared logic for such a profile is [below](#default-in-core).
 - **Not applicable.** Software routers have no table (`none`), and unverified platforms are not evaluated (`refuse`).
 
 Under either rule Packeteer only recommends today. It never edits a default's distance or local-pref (see [default-route-attributes.md](default-route-attributes.md) for the reviewed opt-in exception that is not built): [ranked backup defaults](../mikrotik.md#ranked-backup-defaults) print a snippet for review.
@@ -66,6 +66,7 @@ Under either rule Packeteer only recommends today. It never edits a default's di
 |---|---|---|---|---|---|---|
 | `none` | Software routers, CPU-only MikroTik, CHR | verified | `report` | not applicable | unknown | `observe_flags` |
 | `refuse` | Nokia 7250/7750, Cisco Nexus 3k/9k, Juniper ACX and non-4600 EX, Extreme, UniFi | unverified | `refuse` | not applicable | unknown | `observe_flags` |
+| `cisco-asr9k` | Cisco ASR 9000, IOS XR (Trident and Typhoon line cards) | partial | `report` | in hardware | `drop` | `withhold_only` |
 | `mikrotik-l3hw-lpm` | MikroTik CCR2216, CCR2116 and the CRS models on the same chips (98DX8xxx, 98DX4xxx, 98DX325x, 98CX8410, among them the 98DX8525 of the CCR2216 and the 98DX8216 of the CRS317) | partial | `dry_run` | out of hardware | `cpu_punt` | `community_snippet` |
 
 The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](offload-edge-cases.md#sources)). Platforms in the `refuse` row have no profile because no one has run them in the lab; a new profile needs a reader, fixtures that trigger each pre-check, and a source for every number (see [offload-edge-cases.md](offload-edge-cases.md)).
@@ -81,4 +82,4 @@ The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](
 - `enforce`: installing and withholding for real (#743).
 - Applying a default's distance or local-pref (#757 design, a separate implementation issue): it needs the owner sign-off on the design first.
 - Learning the cost of a fix with a different next hop from the change in usage after an install (G7). The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and the next-hop dimension is budgeted on its own.
-- Reading any platform other than RouterOS L3HW.
+- Reading any platform other than RouterOS L3HW and, at `report` only, the ASR 9000 CEF resources. The ASR 9000 profile has no transport: a caller supplies a `Runner` that sends one command, and the profile refuses any command that is not `show`. Nothing in the controller polls it yet, and a config that enables it is refused, because `report` is below the lowest `run` (`dry_run`).

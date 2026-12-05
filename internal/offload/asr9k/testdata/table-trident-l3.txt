@@ -1,0 +1,3 @@
+OBJECT                        USED       MAX     AVAILABLE
+IPv4_LEAF_P                 471589   1048576        576987
+IPv6_LEAF_P                   1120    131072        129952

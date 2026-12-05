@@ -7,6 +7,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 ### Added
 
 - `internal/offload`: default-in core (required set R, fit test, refuse rule, covered / needs-slot / withheld fix states); no profile uses it yet, announces nothing (#744).
+- `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
 - Docs: safety review for opt-in default-route distance and local-pref enforcement (rails, rollback and sweep states, freezes, lab job); charter and threat model updated; no code (#757).
 
 ## [1.14.0] - 2026-12-04
