@@ -28,8 +28,8 @@ const RefuseMessage = "router cannot forward this table correctly; Packeteer wil
 type DefaultInState string
 
 const (
-	// StateCovered: the nearest covering route already has the fix's next-hop
-	// set, so the fix is not announced.
+	// StateCovered: the learned route of the fix's prefix already has its
+	// next-hop set, so the fix is not announced.
 	StateCovered DefaultInState = "covered"
 	// StateNeedsSlot: the fix differs from its covering route and fits.
 	StateNeedsSlot DefaultInState = "needs_slot"
@@ -55,7 +55,8 @@ type DefaultInFix struct {
 
 // DefaultInInput is one default-in evaluation.
 type DefaultInInput struct {
-	// RIB is the learned RIB view of the router, defaults included, and
+	// RIB is the learned RIB view of the router, defaults included, without
+	// Packeteer's own announcements, and
 	// Complete says it is whole: its initial dump has ended and no session
 	// feeding it is down. IncompleteWhy names what is missing when it is not.
 	RIB           []RIBRoute
@@ -110,7 +111,8 @@ type DefaultInResult struct {
 	Reason string
 	// Costs is cost(R) per tested dimension: the RIB, the defaults, and the
 	// next hops of the fixes that hold a slot. A fix is a RIB prefix, so it
-	// adds no FIB entry of its own, only its next hops. Empty when the refusal came before the count.
+	// adds no FIB entry of its own, only its next hops. Empty when the
+	// refusal came before the count.
 	Costs []DimensionCost
 	// Fixes is ordered by prefix.
 	Fixes []DefaultInFixState
@@ -201,28 +203,14 @@ func tableDimension(d Dimension) bool {
 	return false
 }
 
-// evaluator holds one evaluation's table: the route each prefix holds, with
-// a fix replacing the learned route of its prefix.
+// evaluator holds one evaluation's table: the learned route of each prefix,
+// which a fix takes over in the counts only.
 type evaluator struct {
 	in     DefaultInInput
 	dims   []Dimension
 	routes map[netip.Prefix]hopSet
 	rib    map[netip.Prefix]bool
 	t      tally
-}
-
-// nearest is the longest route strictly shorter than p that holds a slot.
-func (e *evaluator) nearest(p netip.Prefix) (netip.Prefix, hopSet, bool) {
-	for b := p.Bits() - 1; b >= 0; b-- {
-		q, err := p.Addr().Prefix(b)
-		if err != nil {
-			return netip.Prefix{}, hopSet{}, false
-		}
-		if s, ok := e.routes[q]; ok {
-			return q, s, true
-		}
-	}
-	return netip.Prefix{}, hopSet{}, false
 }
 
 func (e *evaluator) dimCost(d Dimension) DimensionCost {
@@ -316,16 +304,11 @@ func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
 			states[p] = DefaultInFixState{p, StateWithheld, "not in the learned RIB view: a prefix outside it is never planned"}
 			return false
 		}
-		cp, cs, ok := e.nearest(p)
-		if !ok {
-			states[p] = DefaultInFixState{p, StateWithheld, "no covering route in the learned RIB view"}
-			return false
-		}
-		if cs.key == s.key {
-			states[p] = DefaultInFixState{p, StateCovered, "same next hop as the covering route " + cp.String() + ": not announced"}
-			return false
-		}
 		old := e.routes[p]
+		if old.key == s.key {
+			states[p] = DefaultInFixState{p, StateCovered, "same next hops as the learned route of " + p.String() + ": not announced"}
+			return false
+		}
 		e.t.swap(old, s)
 		if !f.Installed {
 			if dc, over := e.shortfall(); over {
@@ -334,13 +317,12 @@ func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
 				return false
 			}
 		}
-		e.routes[p] = s
-		states[p] = DefaultInFixState{p, StateNeedsSlot, "next hop differs from the covering route " + cp.String()}
+		states[p] = DefaultInFixState{p, StateNeedsSlot, "next hops differ from the learned route of " + p.String()}
 		return true
 	}
 
-	// Installed fixes first, shortest prefix first so a fix covers the ones
-	// inside it; they hold their slot already, so only the total is tested.
+	// Installed fixes first: they hold their slot already, so only the total
+	// is tested.
 	var installed, wanted []DefaultInFix
 	for _, f := range fixes {
 		if f.Installed {
@@ -349,12 +331,6 @@ func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
 			wanted = append(wanted, f)
 		}
 	}
-	sort.SliceStable(installed, func(i, j int) bool {
-		if a, b := installed[i].Prefix.Bits(), installed[j].Prefix.Bits(); a != b {
-			return a < b
-		}
-		return netpfx.Less(installed[i].Prefix, installed[j].Prefix)
-	})
 	for _, f := range installed {
 		place(f)
 	}

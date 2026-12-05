@@ -21,7 +21,7 @@ func fix(p string, installed bool, hops ...string) DefaultInFix {
 	return DefaultInFix{pfx(p), addrs(hops...), installed}
 }
 
-// Documentation next hops: transit A and B, and an IX peer.
+// Documentation next hops: transit A and B, an IX peer, and two more.
 const (
 	hopA  = "192.0.2.1"
 	hopB  = "192.0.2.2"
@@ -92,15 +92,15 @@ func costOf(t *testing.T, res DefaultInResult, d Dimension) DimensionCost {
 
 func TestDefaultInFixStates(t *testing.T) {
 	res := eval(t, base(
-		fix("198.51.100.0/24", false, hopA),   // same as the default
-		fix("203.0.113.0/24", false, hopB),    // differs from the default
-		fix("203.0.113.128/25", false, hopIX), // differs from the /24 fix before it
+		fix("198.51.100.0/24", false, hopA), // same as its learned route
+		fix("203.0.113.0/24", false, hopC),  // differs from its learned route
+		fix("203.0.113.128/25", false, hopD),
 	))
 	if res.Refused {
 		t.Fatalf("refused: %s", res.Reason)
 	}
-	if s := stateOf(t, res, "198.51.100.0/24"); s.State != StateCovered || !strings.Contains(s.Reason, "0.0.0.0/0") {
-		t.Errorf("198.51.100.0/24 = %+v, want covered by the default", s)
+	if s := stateOf(t, res, "198.51.100.0/24"); s.State != StateCovered || !strings.Contains(s.Reason, "learned route of 198.51.100.0/24") {
+		t.Errorf("198.51.100.0/24 = %+v, want covered by its learned route", s)
 	}
 	if s := stateOf(t, res, "203.0.113.0/24"); s.State != StateNeedsSlot {
 		t.Errorf("203.0.113.0/24 = %+v, want needs_slot", s)
@@ -117,16 +117,20 @@ func TestDefaultInFixStates(t *testing.T) {
 	}
 }
 
-func TestDefaultInCoveredByAdmittedFix(t *testing.T) {
-	// The /24 fix is placed first (installed fixes lead), so the /25 fix
-	// that wants the same set as the /24 fix is covered by it, not by the RIB.
-	in := base(
-		fix("203.0.113.0/24", true, hopB),
-		fix("203.0.113.128/25", false, hopB),
-	)
-	res := eval(t, in)
-	if s := stateOf(t, res, "203.0.113.128/25"); s.State != StateCovered || !strings.Contains(s.Reason, "203.0.113.0/24") {
-		t.Errorf("/25 = %+v, want covered by the /24 fix", s)
+// The router forwards a prefix by its own learned route, not by a shorter
+// one: a fix equal to the covering /24's set but not to the /25's own route
+// still changes the /25, so it is not covered.
+func TestDefaultInEqualToShorterRouteIsNotCovered(t *testing.T) {
+	res := eval(t, base(fix("203.0.113.128/25", false, hopB)))
+	if s := stateOf(t, res, "203.0.113.128/25"); s.State != StateNeedsSlot {
+		t.Errorf("/25 = %+v, want needs_slot", s)
+	}
+	// And a fix equal to its own route is covered although a shorter route
+	// differs: 203.0.113.0/24 already goes via hopB.
+	res = eval(t, base(fix("203.0.113.0/24", true, hopB)))
+	s := stateOf(t, res, "203.0.113.0/24")
+	if s.State != StateCovered || len(res.Shed) != 1 || res.Shed[0] != pfx("203.0.113.0/24") {
+		t.Errorf("/24 = %+v shed %v, want covered and shed", s, res.Shed)
 	}
 }
 
