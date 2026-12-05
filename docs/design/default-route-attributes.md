@@ -47,10 +47,10 @@ One machine per router. The state file holds the originals, the last value writt
 | State | Meaning | Moves on |
 |---|---|---|
 | `off` | `enforce` is false, or the mode is not `inject`. Nothing is written. | `enforce: true` and `mode: inject` at start: `sweep`. |
-| `sweep` | Start-up. Read the tagged defaults and the state file. | Done and verified: `idle`. A restore that fails: stays here, retried each round, no change allowed. |
+| `sweep` | Start-up. Read the tagged defaults and the state file. | Done and verified: `idle`; a router with an `unrecorded_tag` also goes to `idle` but stays frozen and writes nothing. A restore that fails: stays here, retried each round, no change allowed. |
 | `idle` | Every tagged object equals its original. | A ranking decision that passes rails 4, 7 and 8: `apply`. |
 | `apply` | Record originals (first time), write the pending intent to the state file, send one write, read back, store the written value. | Verified: `applied`. Refused or failed: `restore`. |
-| `applied` | At least one object differs from its original on purpose. | A new decision: `apply`. SIGTERM, stale data, quarantine, or enforce turned off: `restore`. |
+| `applied` | At least one object differs from its original on purpose. | A new decision that passes rails 4, 7 and 8: `apply`. SIGTERM, stale data, quarantine, or enforce turned off: `restore`. |
 | `restore` | Write the recorded originals, read back, clear the differences. Idempotent: it writes the original whatever the current value. | Verified: `idle` (after stale data, changes wait for fresh data and the rate limits). A write that fails: stays here, retried each round, the intent is kept in the state file for the next start. |
 
 How the sweep treats each tagged object it finds:
@@ -75,7 +75,7 @@ A frozen router gets no new change and no snippet. Reasons that already exist in
 | `missing` | No reading of the defaults, or the reader is unavailable (G23). |
 | `stale` | The reading or the measurements are older than the limit in rail 5. |
 | `insane` | A reading that cannot be true: no default at all, defaults of more than 16 providers, a tagged object read twice, a distance outside 0-255, a local-pref outside the 32-bit range. |
-| `default_policy_violated` | A default is seen in hardware (the default-OUT policy of `mikrotik-l3hw-lpm`, cases G1 and M3). Defaults stay `suppress-hw-offload`. |
+| `default_policy_violated` | A default is seen in hardware (the default-OUT policy of `mikrotik-l3hw-lpm`, case G1). Defaults stay `suppress-hw-offload`. |
 | `unmapped_next_hop` | A default's gateway matches no provider's `next_hop`, or is a list or an IPv4 zone form that is not ranked. |
 | `settling` | The default routes differ from the previous reading, so a failover or an earlier change is still settling (G16, M17). It clears with a reading taken after the settle time. |
 | `cooldown` | Within the cooldown after a failover. |
