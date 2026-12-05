@@ -53,11 +53,6 @@ type DefaultInFix struct {
 	Installed bool
 }
 
-// Limit is a dimension's cap and the part of it kept in reserve.
-type Limit struct {
-	Cap, Reserve uint64
-}
-
 // DefaultInInput is one default-in evaluation.
 type DefaultInInput struct {
 	// RIB is the learned RIB view of the router, defaults included, and
@@ -73,23 +68,27 @@ type DefaultInInput struct {
 	// Dimensions are the profile's dimensions. Only the ones a route count
 	// decides are tested: the FIB ones, NextHops and ECMPGroups.
 	Dimensions []Dimension
-	Limits     map[Dimension]Limit
+	// Caps are the dimensions' totals as read; Reserve is the budget's
+	// reserve rule for each, applied to the cap.
+	Caps    map[Dimension]uint64
+	Reserve map[Dimension]Reserve
 	// Freezes are the budget's freezes. A frozen budget has no trusted cap,
 	// so fit cannot be shown.
 	Freezes []Freeze
 	// Cost and IPv6 give the FIB entries of a route, as in the profile and
 	// the budget. A shared IPv6 pool costs its Weight per IPv6 route; a
-	// separate FIBv6 dimension costs Cost.EntriesV6.
+	// separate FIBv6 dimension costs Cost.EntriesV6. Both must be at least 1
+	// where used: a zero cost would make every table fit.
 	Cost Cost
 	IPv6 IPv6Pool
 }
 
-// DimensionCost is cost(R) on one dimension against its limit.
+// DimensionCost is cost(R) on one dimension against its cap.
 type DimensionCost struct {
-	Dimension Dimension `json:"dimension"`
-	Cost      uint64    `json:"cost"`
-	Reserve   uint64    `json:"reserve"`
-	Cap       uint64    `json:"cap"`
+	Dimension Dimension
+	Cost      uint64
+	Reserve   uint64
+	Cap       uint64
 }
 
 // Fits reports cost + reserve <= cap.
@@ -110,7 +109,8 @@ type DefaultInResult struct {
 	// Reason is empty unless Refused; it starts with RefuseMessage.
 	Reason string
 	// Costs is cost(R) per tested dimension: the RIB, the defaults, and the
-	// fixes that hold a slot. Empty when the refusal came before the count.
+	// next hops of the fixes that hold a slot. A fix is a RIB prefix, so it
+	// adds no FIB entry of its own, only its next hops. Empty when the refusal came before the count.
 	Costs []DimensionCost
 	// Fixes is ordered by prefix.
 	Fixes []DefaultInFixState
@@ -136,11 +136,12 @@ func newHopSet(addrs []netip.Addr) hopSet {
 	return hopSet{addrs: s, key: strings.Join(parts, ",")}
 }
 
-// tally counts what the routes held in the table use.
+// tally counts what the routes held in the table use. Next hops and groups
+// are counted per route using them, so a fix can take over a route's set.
 type tally struct {
 	v4, v6 uint64
-	hops   map[netip.Addr]bool
-	groups map[string]bool
+	hops   map[netip.Addr]int
+	groups map[string]int
 	in     DefaultInInput
 }
 
@@ -162,6 +163,20 @@ func (t *tally) cost(d Dimension) uint64 {
 	return 0
 }
 
+// use adds delta (1 or -1) route using the set s.
+func (t *tally) use(s hopSet, delta int) {
+	for _, a := range s.addrs {
+		if t.hops[a] += delta; t.hops[a] == 0 {
+			delete(t.hops, a)
+		}
+	}
+	if len(s.addrs) > 1 {
+		if t.groups[s.key] += delta; t.groups[s.key] == 0 {
+			delete(t.groups, s.key)
+		}
+	}
+}
+
 // add counts one route.
 func (t *tally) add(p netip.Prefix, s hopSet) {
 	if p.Addr().Is6() {
@@ -169,40 +184,13 @@ func (t *tally) add(p netip.Prefix, s hopSet) {
 	} else {
 		t.v4++
 	}
-	for _, a := range s.addrs {
-		t.hops[a] = true
-	}
-	if len(s.addrs) > 1 {
-		t.groups[s.key] = true
-	}
+	t.use(s, 1)
 }
 
-// with is the cost of d once the route p with set s is added.
-func (t *tally) with(d Dimension, p netip.Prefix, s hopSet) uint64 {
-	n := t.cost(d)
-	switch d {
-	case FIBv4:
-		if p.Addr().Is4() {
-			n += uint64(t.in.Cost.EntriesV4)
-		} else if t.in.IPv6.Shared {
-			n += t.in.IPv6.Weight
-		}
-	case FIBv6:
-		if p.Addr().Is6() {
-			n += uint64(t.in.Cost.EntriesV6)
-		}
-	case NextHops:
-		for _, a := range s.addrs {
-			if !t.hops[a] {
-				n++
-			}
-		}
-	case ECMPGroups:
-		if len(s.addrs) > 1 && !t.groups[s.key] {
-			n++
-		}
-	}
-	return n
+// swap moves a route from the set old to the set s.
+func (t *tally) swap(old, s hopSet) {
+	t.use(old, -1)
+	t.use(s, 1)
 }
 
 func tableDimension(d Dimension) bool {
@@ -237,16 +225,15 @@ func (e *evaluator) nearest(p netip.Prefix) (netip.Prefix, hopSet, bool) {
 	return netip.Prefix{}, hopSet{}, false
 }
 
-// shortfall is the first tested dimension on which the table plus one more
-// route of p and s no longer fits. A nil p tests the table as it stands.
-func (e *evaluator) shortfall(p *netip.Prefix, s hopSet) (DimensionCost, bool) {
+func (e *evaluator) dimCost(d Dimension) DimensionCost {
+	c := e.in.Caps[d]
+	return DimensionCost{Dimension: d, Cost: e.t.cost(d), Reserve: reserveOf(e.in.Reserve[d], c), Cap: c}
+}
+
+// shortfall is the first tested dimension on which the table no longer fits.
+func (e *evaluator) shortfall() (DimensionCost, bool) {
 	for _, d := range e.dims {
-		c := e.t.cost(d)
-		if p != nil {
-			c = e.t.with(d, *p, s)
-		}
-		dc := DimensionCost{Dimension: d, Cost: c, Reserve: e.in.Limits[d].Reserve, Cap: e.in.Limits[d].Cap}
-		if !dc.Fits() {
+		if dc := e.dimCost(d); !dc.Fits() {
 			return dc, true
 		}
 	}
@@ -256,7 +243,7 @@ func (e *evaluator) shortfall(p *netip.Prefix, s hopSet) (DimensionCost, bool) {
 func (e *evaluator) costs() []DimensionCost {
 	out := make([]DimensionCost, 0, len(e.dims))
 	for _, d := range e.dims {
-		out = append(out, DimensionCost{Dimension: d, Cost: e.t.cost(d), Reserve: e.in.Limits[d].Reserve, Cap: e.in.Limits[d].Cap})
+		out = append(out, e.dimCost(d))
 	}
 	return out
 }
@@ -285,11 +272,14 @@ func sortStates(s []DefaultInFixState) {
 // unknown or frozen, or cost(R) + reserve is over the cap on a dimension.
 // An error is a malformed input, such as a prefix listed twice.
 func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
+	if err := validateDefaultIn(in); err != nil {
+		return DefaultInResult{}, err
+	}
 	e := &evaluator{
 		in:     in,
 		routes: map[netip.Prefix]hopSet{},
 		rib:    map[netip.Prefix]bool{},
-		t:      tally{hops: map[netip.Addr]bool{}, groups: map[string]bool{}, in: in},
+		t:      tally{hops: map[netip.Addr]int{}, groups: map[string]int{}, in: in},
 	}
 	for _, r := range in.RIB {
 		if !r.Prefix.IsValid() || len(r.NextHops) == 0 {
@@ -335,13 +325,15 @@ func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
 			states[p] = DefaultInFixState{p, StateCovered, "same next hop as the covering route " + cp.String() + ": not announced"}
 			return false
 		}
+		old := e.routes[p]
+		e.t.swap(old, s)
 		if !f.Installed {
-			if dc, over := e.shortfall(&p, s); over {
+			if dc, over := e.shortfall(); over {
+				e.t.swap(s, old)
 				states[p] = DefaultInFixState{p, StateWithheld, fmt.Sprintf("no slot: %s would need %d + reserve %d of cap %d", dc.Dimension, dc.Cost, dc.Reserve, dc.Cap)}
 				return false
 			}
 		}
-		e.t.add(p, s)
 		e.routes[p] = s
 		states[p] = DefaultInFixState{p, StateNeedsSlot, "next hop differs from the covering route " + cp.String()}
 		return true
@@ -366,7 +358,7 @@ func EvaluateDefaultIn(in DefaultInInput) (DefaultInResult, error) {
 	for _, f := range installed {
 		place(f)
 	}
-	if dc, over := e.shortfall(nil, hopSet{}); over {
+	if dc, over := e.shortfall(); over {
 		return refuse(e.in, fmt.Sprintf("%s needs %d + reserve %d, over the cap of %d", dc.Dimension, dc.Cost, dc.Reserve, dc.Cap)), nil
 	}
 	for _, f := range wanted {
@@ -418,6 +410,9 @@ func (e *evaluator) cannotJudge() string {
 		}
 		return "the learned RIB is incomplete (" + why + ")"
 	}
+	if len(e.rib) == 0 {
+		return "the learned RIB view has no routes, so no default route"
+	}
 	var v4, v6, v4Routes, v6Routes bool
 	for p := range e.rib {
 		if p.Addr().Is6() {
@@ -451,7 +446,7 @@ func (e *evaluator) cannotJudge() string {
 		if !tableDimension(d) {
 			continue
 		}
-		if _, ok := in.Limits[d]; !ok {
+		if _, ok := in.Caps[d]; !ok {
 			return "no cap for " + string(d)
 		}
 		e.dims = append(e.dims, d)
@@ -466,4 +461,26 @@ func (e *evaluator) cannotJudge() string {
 		return "IPv6 routes are present and no dimension counts them"
 	}
 	return ""
+}
+
+// validateDefaultIn rejects an input whose cost or reserve rule would let a
+// table fit by accident.
+func validateDefaultIn(in DefaultInInput) error {
+	for _, d := range in.Dimensions {
+		switch {
+		case d == FIBv4 && in.Cost.EntriesV4 < 1:
+			return fmt.Errorf("offload: fib_v4 needs at least 1 entry per IPv4 route")
+		case d == FIBv6 && in.Cost.EntriesV6 < 1:
+			return fmt.Errorf("offload: fib_v6 needs at least 1 entry per IPv6 route")
+		}
+	}
+	if in.IPv6.Shared && in.IPv6.Weight < 1 {
+		return fmt.Errorf("offload: shared IPv6 weight must be at least 1")
+	}
+	for d, r := range in.Reserve {
+		if !(r.Pct >= 0 && r.Pct <= 1) {
+			return fmt.Errorf("offload: reserve pct for %q must be in [0, 1]", d)
+		}
+	}
+	return nil
 }
