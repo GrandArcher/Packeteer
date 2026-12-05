@@ -23,6 +23,17 @@ Some routers forward from a small hardware table and send everything else throug
 - **Planner.** Turns the wanted fixes, the budget and the profile's timing into install, keep, swap, shed and withhold decisions. Ranking is by improvement weight (`improvement_weights`, #34), with cause precedence, volume, age and prefix as deterministic tie-breaks; a profile whose miss goes to the CPU leads with volume, one whose miss drops leads with gain. A challenger displaces an installed fix only when it is at least 25% heavier and the installed fix passed `hold_time`. Swaps and sheds are capped per round, lowest rank is shed first, and mitigation routes are never shed. A freeze means no installs and no sheds.
 - **Report.** The dry-run report (`GET /api/offload`, Blast radius, `packeteer_offload_*`) gives per router the verdict, default policy, dimensions, pre-checks, version verdict, each fix's state and the volume blind spots ([../mikrotik.md](../mikrotik.md#offload-dry-run-report)).
 
+## Default-in core
+
+`EvaluateDefaultIn` (`internal/offload/defaultin.go`, #744) is the pure check for a profile whose default stays in hardware, where a miss follows the default and the table must be held whole. No shipped profile uses it yet.
+
+- **Required set R.** Every route of the learned RIB view (BMP, add-path), the defaults among them, plus every wanted fix whose next-hop set differs from its nearest covering route's. A fix is one more route, so it costs one entry (the IPv6 weight for IPv6) and its next hops. The covering route is the longest shorter prefix in R, the default at the top.
+- **Fit test.** On every dimension that counts routes (`fib_v4`, `fib_v6`, `next_hops`, `ecmp_groups`), `cost(R) + reserve <= cap`. Otherwise the router is refused: "router cannot forward this table correctly; Packeteer will not add routes", with the numbers.
+- **Refuse also when** the learned RIB is incomplete, a family with routes has no default of its own, a cap is unknown, or the budget is frozen. Installed fixes count first, so a table already over the cap by its fixes refuses.
+- **Fix states.** `covered` (same next hops as the covering route: not announced), `needs_slot`, `withheld` (no room, not exactly a prefix of the RIB view, or a default).
+- **Shedding stays allowed.** Under a refusal every installed fix is listed to come out, since that only lowers R; outside one, an installed fix that became covered is listed.
+- **Never supplies a route.** Only a prefix that is exactly in the RIB view can need a slot: a default, an aggregate or a filler is withheld. A missing default refuses; it is never invented.
+
 ## Profile interface
 
 | Field | Meaning |
@@ -44,7 +55,7 @@ Only `mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for r
 A default route is the one prefix that matches everything, so where it lives decides what a table overflow does.
 
 - **Default OUT of hardware** (`out_of_hw`). The default carries a "keep out of hardware" mark. Every miss goes to the CPU and the full RIB, so a prefix that was withheld or shed is still forwarded correctly by the best learned route. A default seen in hardware raises an alarm and freezes installs and sheds. This is the rule for `mikrotik-l3hw-lpm`, decided 2026-11-22, because a hardware default can capture traffic for more-specific routes that were suppressed (case G1).
-- **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. No shipped profile uses this rule, and the report has no `covered_by_default` state yet. It is in the type so a later profile can declare it.
+- **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. No shipped profile uses this rule, and the report has no `covered_by_default` state yet. It is in the type so a later profile can declare it. The shared logic for such a profile is [below](#default-in-core).
 - **Not applicable.** Software routers have no table (`none`), and unverified platforms are not evaluated (`refuse`).
 
 Under either rule Packeteer only recommends today. It never edits a default's distance or local-pref (see [default-route-attributes.md](default-route-attributes.md) for the reviewed opt-in exception that is not built): [ranked backup defaults](../mikrotik.md#ranked-backup-defaults) print a snippet for review.
