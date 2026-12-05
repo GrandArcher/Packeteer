@@ -1,7 +1,6 @@
 package mikrotik
 
 import (
-	"context"
 	"slices"
 
 	"github.com/GrandArcher/Packeteer/internal/offload"
@@ -49,7 +48,7 @@ func DX7335Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 		Miss:       offload.CPUPunt,
 		Dimensions: []offload.Dimension{offload.FIBv4, offload.FIBv6, offload.NextHops},
 		Cost:       offload.Cost{EntriesV4: 1, EntriesV6: ipv6Entries},
-		Reader:     dx7335Reader{src: src},
+		Reader:     dxReader{src: src, reading: dx7335Reading},
 		Selection:  offload.CommunitySnippet,
 		Thresholds: lpmThresholds,
 		PreChecks:  slices.Clone(preChecks),
@@ -59,23 +58,6 @@ func DX7335Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 		KnownBad: knownBad(),
 	}
 	return p, p.Validate()
-}
-
-type dx7335Reader struct {
-	src func() (Snapshot, bool)
-}
-
-// Read gives the dimensions of the profile. A dimension the snapshot does
-// not carry is unknown, never zero.
-func (r dx7335Reader) Read(_ context.Context, d offload.Dimension) (offload.Reading, error) {
-	if r.src == nil {
-		return offload.Reading{}, nil
-	}
-	s, ok := r.src()
-	if !ok {
-		return offload.Reading{}, nil
-	}
-	return dx7335Reading(s.L3HW, d), nil
 }
 
 // dx7335Reading is one dimension of a reading. This chip keeps connected
@@ -119,7 +101,7 @@ func AssessDX7335(l routeros.L3HW) Assessment {
 	if !l.Applicable {
 		return a
 	}
-	a.add(CodeDevSoftware, Warn, "", "", "the manual lists FastTrack and NAT connection offloading and VXLAN offloading as software support still in development on this chip")
+	a.add(CodeDevSoftware, Warn, "", "", "the manual says the software support for this chip is still in development")
 	if l.Settings.FasttrackHW || l.NATRules > 0 {
 		a.add(CodeFasttrackNAT, Warn, "", "", "FastTrack and NAT connection offloading is \"to be announced\" for this chip: do not count on it in hardware (fasttrack-hw %t, %d NAT rule(s))",
 			l.Settings.FasttrackHW, l.NATRules)

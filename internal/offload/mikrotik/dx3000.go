@@ -60,7 +60,7 @@ func DX3000Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 		Miss:       offload.CPUPunt,
 		Dimensions: []offload.Dimension{offload.FIBv4, offload.FIBv6, offload.NextHops},
 		Cost:       offload.Cost{EntriesV4: 1, EntriesV6: 1},
-		Reader:     dxReader{src: src},
+		Reader:     dxReader{src: src, reading: dxReading},
 		Selection:  offload.CommunitySnippet,
 		Thresholds: dxThresholds,
 		PreChecks:  append(slices.Clone(preChecks), CheckMACRange),
@@ -72,8 +72,11 @@ func DX3000Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 	return p, p.Validate()
 }
 
+// dxReader reads the dimensions of a report-level profile from the latest
+// snapshot with that profile's reading function.
 type dxReader struct {
-	src func() (Snapshot, bool)
+	src     func() (Snapshot, bool)
+	reading func(routeros.L3HW, offload.Dimension) offload.Reading
 }
 
 // Read gives the dimensions of the profile. A dimension the snapshot does
@@ -86,7 +89,7 @@ func (r dxReader) Read(_ context.Context, d offload.Dimension) (offload.Reading,
 	if !ok {
 		return offload.Reading{}, nil
 	}
-	return dxReading(s.L3HW, d), nil
+	return r.reading(s.L3HW, d), nil
 }
 
 // dxReading is one dimension of a reading. Hosts share the IPv4 table with

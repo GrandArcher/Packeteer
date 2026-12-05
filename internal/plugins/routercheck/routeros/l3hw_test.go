@@ -558,7 +558,9 @@ func TestMultipathReadIsOptionalAndOnlyForThatReader(t *testing.T) {
 
 // crs812 is a CRS812-like router on the 98DX7335: the same REST shapes, the
 // monitor of a 16K next-hop table with no advanced LPM fields, and
-// documentation prefixes.
+// documentation prefixes. The monitor is synthetic: it has the RouterOS L3HW
+// monitor format the manual documents for other chips and was not captured
+// from a 98DX7335.
 func crs812(monitor string) *l3hwRouter {
 	f := chip("7.20.1", monitor, `[{"state":"ok"}]`)
 	f.bodies["GET /system/resource"] = `{"version":"7.20.1 (stable)","board-name":"CRS812-8DS-2DQ-2DDQ"}`
