@@ -498,7 +498,7 @@ v1.14.0 (this release) adds one capability row, the opt-in offload-aware mode, p
 - Packeteer announces nothing new, writes nothing to a router, and never touches a default route.
 - Docker Desktop on macOS and Windows stays "allowed, not verified": no `scripts/demo.sh --report` result has been recorded ([docs/demo.md](docs/demo.md#platforms)).
 
-Nothing is field-proven (#54). The shipped config stays `mode: observe`, and injection stays off by default ([CHANGELOG](CHANGELOG.md#1140---2026-12-02)).
+Nothing is field-proven (#54). The shipped config stays `mode: observe`, and injection stays off by default ([CHANGELOG](CHANGELOG.md#1140---2026-12-04)).
 
 ## Upgrades
 
