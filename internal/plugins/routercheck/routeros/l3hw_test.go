@@ -539,7 +539,8 @@ func TestMultipathReadIsOptionalAndOnlyForThatReader(t *testing.T) {
 		g := dx3000(dx3000Monitor)
 		g.status["GET "+pathECMP] = code
 		got, err := g.reader(t).ReadL3HWMultipath(context.Background())
-		if err != nil || got.ECMP != nil || !got.Applicable || len(got.Unread) != 1 || !strings.HasPrefix(got.Unread[0], "multipath routes: ") {
+		if err != nil || got.ECMP != nil || !got.Applicable || len(got.Unread) != 1 || !strings.HasPrefix(got.Unread[0], "multipath routes: ") ||
+			(code == http.StatusInternalServerError && strings.Contains(got.Unread[0], "no such menu")) {
 			t.Errorf("%s: err %v unread %q ecmp %+v", name, err, got.Unread, got.ECMP)
 		}
 	}

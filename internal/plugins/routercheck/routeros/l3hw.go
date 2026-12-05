@@ -288,7 +288,11 @@ func (r *Reader) ReadL3HWMultipath(ctx context.Context) (L3HW, error) {
 		if statusOf(err) == http.StatusUnauthorized || ctx.Err() != nil {
 			return out, authErr(err)
 		}
-		out.Unread = append(out.Unread, "multipath routes: "+reason(err))
+		why := err.Error()
+		if optional(err) {
+			why = reason(err)
+		}
+		out.Unread = append(out.Unread, "multipath routes: "+why)
 		return out, nil
 	}
 	countECMP(routes, &out)

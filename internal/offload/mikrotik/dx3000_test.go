@@ -294,7 +294,7 @@ const dxLab = labBase + `offload_aware:
 `
 
 // -check parses the config with the same validation: a profile at report
-// refuses dry_run and enforce, and the default stays refused too.
+// refuses dry_run and enforce.
 func TestDX3000ConfigRefusesHigherRunLevels(t *testing.T) {
 	for _, run := range []string{"dry_run", "enforce"} {
 		doc := strings.Replace(dxLab, "%s", run, 1)
