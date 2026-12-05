@@ -7,7 +7,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 ### Added
 
 - `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
-- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile parses `set system offload` and flow-accounting lines, warns on flow flush, no swap cap and NetFlow, stops at `report`; `-check` refuses it enabled (#751).
+- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile parses offload config lines, warns on flow flush, no swap cap and NetFlow; stops at `report`, `-check` refuses it enabled (#751).
 - Docs: safety review for opt-in default-route distance and local-pref enforcement (rails, rollback and sweep states, freezes, lab job); charter and threat model updated; no code (#757).
 
 ## [1.14.0] - 2026-12-04
