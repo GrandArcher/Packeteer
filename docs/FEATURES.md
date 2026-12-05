@@ -39,6 +39,7 @@ Milestones:
   - The report also ranks the router's default routes, offers a review-only snippet and failover plans, and freezes while the active default settles (#739).
   - The MikroTik snippet adds, for a router with an `offload_community`, the review-only `suppress-hw-offload` rules keyed on it (#740).
   - The dry-run verdict is `overflow` when the router's own counters show a spill (`ipv4-routes-cpu` growth, `ipv4-shortest-hw-prefix` above 0) or the next-hop cap (#781).
+  - Mid-cut dry-run fixes: the `vrf` pre-check ignores a main-table-only router (#771), a monitor with no `state` field no longer freezes as `l3hw_disabled` (#772), and an IPv4 /32 is a host entry, not charged to the LPM dimension (#773).
   - It only reports and prints text, in every mode; a config without an `offload_aware` entry behaves as before.
 
 ## Summary
