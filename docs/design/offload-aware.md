@@ -68,6 +68,6 @@ The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](
 ## Not built
 
 - `enforce`: installing and withholding for real (#743).
-- Applying a default's distance or local-pref (#757 design, implementation #758): it needs the owner sign-off on the design first.
+- Applying a default's distance or local-pref (#757 design, a separate implementation issue): it needs the owner sign-off on the design first.
 - Learning the cost of a fix with a different next hop from the change in usage after an install (G7). The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and the next-hop dimension is budgeted on its own.
 - Reading any platform other than RouterOS L3HW.
