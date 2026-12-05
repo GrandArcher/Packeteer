@@ -4,14 +4,18 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-04
+
+v1.14 adds the opt-in offload-aware mode, dry run only (one new row, partial; 148 rows, 138 done), default `mode: observe`, inject off.
+
 ### Added
 
 - Read-only RouterOS L3HW reader (monitor, settings, ports, policy routing, default routes; GET and monitor `once` only), checked on the CHR as not applicable (#736).
-- `internal/offload`: platform profile type, registry, and the `none` and `refuse` profiles with a pure run-level check; nothing calls it yet, so no behavior changes (#732).
-- `internal/offload`: pure multi-dimension install budget (free = cap - used - reserve) that freezes on a missing, stale or insane reading; nothing calls it yet (#733).
-- Opt-in `offload_aware` config block (run `dry_run` by default, per-router profile): parsed and checked only, nothing reads it yet; the editor and federation push refuse `enforce` (#735).
-- `internal/offload`: pure shed and swap planner (rank key, displace margin, hold time, swap and shed caps, freeze and settling); nothing calls it yet (#734).
-- `internal/offload/mikrotik`: the `mikrotik-l3hw-lpm` profile (CCR2216/CCR2116): pre-checks, default-out-of-hardware freeze, version rules, budget config; dry_run at most; no caller yet (#737).
+- `internal/offload`: platform profile type, registry, and the `none` and `refuse` profiles with a pure run-level check (#732).
+- `internal/offload`: pure multi-dimension install budget (free = cap - used - reserve) that freezes on a missing, stale or insane reading (#733).
+- Opt-in `offload_aware` config block (run `dry_run` by default, per-router profile): the editor and federation push refuse `enforce` (#735).
+- `internal/offload`: pure shed and swap planner (rank key, displace margin, hold time, swap and shed caps, freeze and settling) (#734).
+- `internal/offload/mikrotik`: the `mikrotik-l3hw-lpm` profile (CCR2216/CCR2116): pre-checks, default-out-of-hardware freeze, version rules, budget config; dry_run at most (#737).
 - offload_aware dry run: per-router report of budget, pre-checks, version verdict and fix states (`GET /api/offload`, Blast radius, `packeteer_offload_*` metrics); reports only, in any mode (#738).
 - offload_aware: ranks a router's defaults by volume-weighted loss/RTT, with a review-only distance or local-pref snippet, failover plans, and a freeze while the active default settles (#739).
 - `packeteer -snippet mikrotik`: offload_community rules set suppress-hw-offload and keep the community off eBGP, review only; CHR proves apply and no leak; flip needs a switch-chip router (#740).
@@ -696,7 +700,8 @@ First release. An observe-first BGP path performance controller in one container
 - Communities are RFC 1997 (two 16-bit integers). `router_id` is IPv4.
 - RouterOS, Junos, and IOS snippets are documentation. The automated BGP test is the FRR lab.
 
-[Unreleased]: https://github.com/GrandArcher/Packeteer/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/GrandArcher/Packeteer/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/GrandArcher/Packeteer/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/GrandArcher/Packeteer/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/GrandArcher/Packeteer/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/GrandArcher/Packeteer/compare/v1.10.0...v1.11.0
