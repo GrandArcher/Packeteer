@@ -1,0 +1,6 @@
+ubnt@er-lab:~$ show configuration commands | match "offload|flow-accounting"
+set system offload hwnat enable
+set system offload ipv4 forwarding enable
+set system offload ipv4 vlan enable
+set system offload ipv6 forwarding enable
+set system offload ipsec disable
