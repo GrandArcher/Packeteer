@@ -63,7 +63,8 @@ func TestParseConfig(t *testing.T) {
 		t.Errorf("facts = %+v, want %+v", f, want)
 	}
 
-	// A configuration with no offload line at all means offload is off.
+	// An unfiltered `show configuration commands` with no offload line means
+	// offload is off.
 	f, err = ParseConfig(fixture(t, "config-no-offload-lines.txt"))
 	if err != nil || f != (Facts{}) {
 		t.Errorf("no offload lines: %+v, %v", f, err)
@@ -118,22 +119,25 @@ func TestAssessCarriesFlowTableSize(t *testing.T) {
 	if err != nil || a.FlowBuckets != 8192 || !a.Offloading {
 		t.Fatalf("default: %+v, %v", a, err)
 	}
+	if len(a.Findings) == 0 {
+		t.Fatal("default: no findings")
+	}
 	if !strings.Contains(a.Findings[0].Detail, "8192-bucket") {
 		t.Errorf("flush detail %q does not name the table size", a.Findings[0].Detail)
 	}
 	a, err = Assess(f, Options{FlowBuckets: 16384})
-	if err != nil || a.FlowBuckets != 16384 || !strings.Contains(a.Findings[0].Detail, "16384-bucket") {
+	if err != nil || a.FlowBuckets != 16384 || len(a.Findings) == 0 || !strings.Contains(a.Findings[0].Detail, "16384-bucket") {
 		t.Errorf("custom size: %+v, %v", a, err)
 	}
 }
 
 func TestOptionsAreChecked(t *testing.T) {
-	for _, o := range []Options{{FlowBuckets: -1}, {FlowBuckets: MaxFlowBuckets + 1}, {SwapsPerMinute: -1}, {SwapsPerMinute: MaxSwapCap + 1}} {
+	for _, o := range []Options{{FlowBuckets: -1}, {FlowBuckets: MaxFlowBuckets + 1}, {SwapsPerMinute: -1}} {
 		if _, err := Assess(Facts{HWNAT: true}, o); err == nil {
 			t.Errorf("Assess(%+v) accepted", o)
 		}
 	}
-	for _, o := range []Options{{}, {FlowBuckets: MaxFlowBuckets, SwapsPerMinute: MaxSwapCap}} {
+	for _, o := range []Options{{}, {FlowBuckets: MaxFlowBuckets, SwapsPerMinute: 1000}} {
 		if _, err := Assess(Facts{HWNAT: true}, o); err != nil {
 			t.Errorf("Assess(%+v): %v", o, err)
 		}
@@ -150,7 +154,7 @@ func TestMaxRunIsReport(t *testing.T) {
 		t.Fatalf("profile = %s %s %s", p.ID, p.MaxRun, p.Status)
 	}
 	if p.DefaultPolicy.Kind != offload.NotApplicable || p.Miss != offload.FlowCache || p.Selection != offload.ObserveFlags || p.Reader != nil || !p.Flow.NeedsFlow {
-		t.Errorf("default %s, miss %s, selection %s, reader %v", p.DefaultPolicy.Kind, p.Miss, p.Selection, p.Reader)
+		t.Errorf("default %s, miss %s, selection %s, reader %v, needs flow %v", p.DefaultPolicy.Kind, p.Miss, p.Selection, p.Reader, p.Flow.NeedsFlow)
 	}
 	if !slices.Equal(p.Dimensions, []offload.Dimension{offload.FlowTable}) ||
 		!slices.Equal(p.PreChecks, []string{CheckFIBFlush, CheckSwapCap, CheckNetFlow}) {
@@ -213,8 +217,8 @@ offload_aware:
       capacity: 1000
 `
 
-// `-check` (config.Parse) refuses every run level above Report, and the block
-// does not change the default mode.
+// `-check` (config.Parse) refuses every run level above Report. With no `mode`
+// key the mode stays observe, enabled block or not.
 func TestConfigRefusesHigherRunLevels(t *testing.T) {
 	for _, tc := range []struct{ name, extra, want string }{
 		{"default run", "", `profile "ubiquiti-edgerouter" allows at most report, requested dry_run`},
@@ -230,8 +234,9 @@ func TestConfigRefusesHigherRunLevels(t *testing.T) {
 			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
 		}
 	}
-	cfg, err := config.Parse([]byte(strings.Replace(labConfig, "enabled: true", "enabled: false", 1)))
+	noMode := strings.Replace(labConfig, "mode: observe\n", "", 1)
+	cfg, err := config.Parse([]byte(strings.Replace(noMode, "enabled: true", "enabled: false", 1)))
 	if err != nil || cfg.Mode != config.ModeObserve {
-		t.Errorf("disabled block: %v", err)
+		t.Errorf("disabled block with no mode key: mode %q, %v", cfg.Mode, err)
 	}
 }

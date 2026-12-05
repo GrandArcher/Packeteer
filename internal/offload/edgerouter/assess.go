@@ -32,7 +32,7 @@ type Assessment struct {
 	Findings    []Finding
 }
 
-// Assess applies the warning rules to the operator's facts.
+// Assess applies the warning rules to the supplied facts.
 func Assess(f Facts, opts Options) (Assessment, error) {
 	if err := opts.validate(); err != nil {
 		return Assessment{}, err

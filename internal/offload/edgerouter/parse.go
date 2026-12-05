@@ -5,10 +5,12 @@ import (
 	"strings"
 )
 
-// Facts are the offload and flow-accounting settings read from the operator's
+// Facts are the offload and flow-accounting settings read from
 // `show configuration commands` lines.
 type Facts struct {
-	// HWNAT is `set system offload hwnat enable`.
+	// HWNAT is `set system offload hwnat enable`. It is counted as offload
+	// because it also bypasses the normal forwarding path; whether it is the
+	// same engine as the forwarding switches is unverified.
 	HWNAT bool
 	// IPv4Forwarding and IPv6Forwarding are the offload forwarding switches.
 	IPv4Forwarding bool
@@ -17,7 +19,7 @@ type Facts struct {
 	NetFlow bool
 }
 
-// Offloading reports whether any offload engine is on.
+// Offloading reports whether any offload switch is on.
 func (f Facts) Offloading() bool { return f.HWNAT || f.IPv4Forwarding || f.IPv6Forwarding }
 
 // ParseConfig reads `set system offload ...` and `set system flow-accounting

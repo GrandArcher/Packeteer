@@ -7,8 +7,9 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 ### Added
 
 - `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
-- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile parses offload config lines, warns on flow flush, no swap cap and NetFlow; stops at `report`, `-check` refuses it enabled (#751).
+- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile parses offload config lines, has warning rules for flow flush, no swap cap and NetFlow; stops at `report`, `-check` refuses it enabled, nothing calls it yet (#751).
 - Docs: safety review for opt-in default-route distance and local-pref enforcement (rails, rollback and sweep states, freezes, lab job); charter and threat model updated; no code (#757).
+- `internal/offload/mikrotik`: the `mikrotik-l3hw-dx3000` profile (CRS 98DX3236/226S/224S/2528): capacities, MAC-range pre-check, ECMP warning; at report, `-check` refuses higher levels (#745).
 
 ## [1.14.0] - 2026-12-04
 

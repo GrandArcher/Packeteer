@@ -37,7 +37,7 @@ Some routers forward from a small hardware table and send everything else throug
 | `Thresholds` | The fractions at which a dimension is "filling up" and "full". |
 | `PreChecks`, `Flow`, `Timing`, `KnownBad` | Configuration that makes offload unreliable, whether per-prefix flow data is needed, how long a change takes to install or age out, and software versions with a documented defect. |
 
-`mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware up to `dry_run`. `cisco-asr9k` (`internal/offload/asr9k`) fills it at `report`: a read-only reader and an assessment, no planning.
+`mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware up to `dry_run`. `cisco-asr9k` (`internal/offload/asr9k`) fills it at `report`: a read-only reader and an assessment, no planning. `mikrotik-l3hw-dx3000` (`internal/offload/mikrotik`) is at `report` too, with nothing reading a router yet.
 
 ## Default-out and default-in rules
 
@@ -56,8 +56,9 @@ Under either rule Packeteer only recommends today. It never edits a default's di
 | `none` | Software routers, CPU-only MikroTik, CHR | verified | `report` | not applicable | unknown | `observe_flags` |
 | `refuse` | Nokia 7250/7750, Cisco Nexus 3k/9k, Juniper ACX and non-4600 EX, Extreme, UniFi | unverified | `refuse` | not applicable | unknown | `observe_flags` |
 | `cisco-asr9k` | Cisco ASR 9000, IOS XR (Trident and Typhoon line cards) | partial | `report` | in hardware | `drop` | `withhold_only` |
-| `ubiquiti-edgerouter` | Ubiquiti EdgeRouter (Cavium offload, a flow cache) | partial | `report` | not applicable | `flow_cache` | `observe_flags` |
+| `ubiquiti-edgerouter` | Ubiquiti EdgeRouter (offload flow cache) | partial | `report` | not applicable | `flow_cache` | `observe_flags` |
 | `mikrotik-l3hw-lpm` | MikroTik CCR2216, CCR2116 and the CRS models on the same chips (98DX8xxx, 98DX4xxx, 98DX325x, 98CX8410, among them the 98DX8525 of the CCR2216 and the 98DX8216 of the CRS317) | partial | `dry_run` | out of hardware | `cpu_punt` | `community_snippet` |
+| `mikrotik-l3hw-dx3000` | MikroTik CRS304, 305, 310, 318, 320, 326-24G, 328 and 418 (98DX3236, 98DX226S, 98DX224S, 98DX2528) | partial | `report` | out of hardware | `cpu_punt` (assumed) | `community_snippet` |
 
 The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](offload-edge-cases.md#sources)). Platforms in the `refuse` row have no profile because no one has run them in the lab; a new profile needs a reader, fixtures that trigger each pre-check, and a source for every number (see [offload-edge-cases.md](offload-edge-cases.md)).
 
@@ -72,4 +73,4 @@ The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](
 - `enforce`: installing and withholding for real (#743).
 - Applying a default's distance or local-pref (#757 design, a separate implementation issue): it needs the owner sign-off on the design first.
 - Learning the cost of a fix with a different next hop from the change in usage after an install (G7). The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and the next-hop dimension is budgeted on its own.
-- Reading any platform other than RouterOS L3HW and, at `report` only, the ASR 9000 CEF resources. The EdgeRouter profile `ubiquiti-edgerouter` has no reader at all: an operator supplies the `show configuration commands` lines and the flow table size, and it only warns (`internal/offload/edgerouter`). The ASR 9000 profile has no transport: a caller supplies a `Runner` that sends one command, and the profile refuses any command that is not `show`. Nothing in the controller polls it yet, and a config that enables it is refused, because `report` is below the lowest `run` (`dry_run`).
+- Reading any platform other than RouterOS L3HW and, at `report` only, the ASR 9000 CEF resources. The EdgeRouter profile `ubiquiti-edgerouter` has no reader at all: its functions take the `show configuration commands` lines and the flow table size as arguments, and it only warns (`internal/offload/edgerouter`). Nothing in the controller calls them yet, and no config key supplies those facts. The ASR 9000 profile has no transport: a caller supplies a `Runner` that sends one command, and the profile refuses any command that is not `show`. Nothing in the controller polls it yet, and a config that enables it is refused, because `report` is below the lowest `run` (`dry_run`).
