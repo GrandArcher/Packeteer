@@ -1,0 +1,10 @@
+RP/0/RSP0/CPU0:router# show cef platform resource summary location 0/2/CPU0
+Thu Dec  3 10:25:13.044 UTC
+Node: 0/2/CPU0
+----------------------------------------------------------------
+OBJECT                        USED       MAX     AVAILABLE
+RPF_STRICT                       0    262144        262144
+IPv4_LEAF_P                    114   4194304       4194190
+IPv6_LEAF_P                     57   2097152       2097095
+LEAF                           716   4194304       4193588
+TX_ADJ                         652    524288        523636
