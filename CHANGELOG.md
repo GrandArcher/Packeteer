@@ -4,6 +4,10 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ## [Unreleased]
 
+### Added
+
+- Docs: safety review for opt-in default-route distance and local-pref enforcement (rails, rollback and sweep states, freezes, lab job); charter and threat model updated; no code (#757).
+
 ## [1.14.0] - 2026-12-04
 
 v1.14 adds the opt-in offload-aware mode, dry run only (one new row, partial; 148 rows, 138 done), default `mode: observe`, inject off.

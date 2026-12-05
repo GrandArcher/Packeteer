@@ -21,7 +21,7 @@ Strangers who clone the repo run observe against their own edge if they want. Yo
 
 ## Fire-me
 
-You failed if you: put production prefixes or next-hops in the repo; announced a prefix not in the learned RIB even in lab (the only exceptions are a sub-range under the opt-in `synthesize` rails in docs/design/more-specific.md and the opt-in non-BGP static routes under the rails in docs/design/nonbgp.md, never on by default); announced, injected, mitigated, or steered inbound while an `ixp:` block was set; enabled graceful restart for Packeteer routes; merged red CI; pushed to `main` directly; shipped example `mode: inject` as the default; started a later milestone while the current milestone's gate is still red.
+You failed if you: put production prefixes or next-hops in the repo; announced a prefix not in the learned RIB even in lab (the only exceptions are a sub-range under the opt-in `synthesize` rails in docs/design/more-specific.md and the opt-in non-BGP static routes under the rails in docs/design/nonbgp.md, never on by default; the opt-in default-route attribute change of #757 is a router write, not an announcement, under docs/design/default-route-attributes.md); announced, injected, mitigated, or steered inbound while an `ixp:` block was set; enabled graceful restart for Packeteer routes; merged red CI; pushed to `main` directly; shipped example `mode: inject` as the default; started a later milestone while the current milestone's gate is still red.
 
 ## Autonomy (yes, ongoing)
 
@@ -42,7 +42,8 @@ Comment on the issue and pick other work. Do not guess.
 
 - Production edge, customer prefixes, real transit next-hops, live SNMP/IRR credentials.
 - Default `mode: inject` in examples or `:latest` docs for strangers.
-- Announce a prefix not in the RIB view, except a sub-range of a learned covering prefix under the opt-in `synthesize` rails (docs/design/more-specific.md). It is never on by default or in a shipped example, and you never enable it on a production edge (see Lab vs production). The same holds for the non-BGP mode's flow-derived static routes (`nonbgp.install_routes`, docs/design/nonbgp.md, #300), the only other exception.
+- Announce a prefix not in the RIB view, except a sub-range of a learned covering prefix under the opt-in `synthesize` rails (docs/design/more-specific.md). It is never on by default or in a shipped example, and you never enable it on a production edge (see Lab vs production). The same holds for the non-BGP mode's flow-derived static routes (`nonbgp.install_routes`, docs/design/nonbgp.md, #300), the only other exception to that rule.
+- Add, remove or announce a default route (`0.0.0.0/0`, `::/0`), or change anything on a router other than the distance or local-pref of an operator-tagged default under the opt-in `offload_aware.default_routes.enforce` rails (#757, docs/design/default-route-attributes.md). It is never on by default or in a shipped example, never on a production edge, and its enforcement code waits for the owner sign-off on that design.
 - IXP mode (`ixp:` block, docs/design/ixp.md) that announces or changes member routing. No announcer, inject, mitigation, inbound, or synthesize. IXP Manager and Birdseye are GET only, from that doc's endpoint allowlist. The API key comes from an environment variable. Member data is never committed. Lab fixtures use documentation ASNs.
 - Graceful restart for Packeteer-originated routes.
 - Out-of-process plugins that inject routes.
