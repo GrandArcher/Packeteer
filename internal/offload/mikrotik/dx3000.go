@@ -11,9 +11,11 @@ import (
 
 // DX3000ID is the registry ID of the small-table profile: RouterOS L3HW on
 // the Marvell 98DX3236, 98DX226S, 98DX224S and 98DX2528 chips (CRS304, 305,
-// 310, 318, 320, 326-24G, 328 and 418). It ships at Report: it reads and
-// reports and never suggests or selects. Raising it needs vendor-doc sources
-// for every behavior below and a lab or bench test.
+// 310, 318, 320, 326-24G, 328 and 418). It ships at Report, the most it may
+// do, and no config can run it yet: the profile is registered and validated,
+// and AssessDX3000 with Reader.ReadL3HWMultipath is the reading a report
+// level will use. Raising it needs vendor-doc sources for every behavior
+// below and a lab or bench test.
 const DX3000ID = "mikrotik-l3hw-dx3000"
 
 // Capacities as the issue states them (#745), from the MikroTik manual's
@@ -25,11 +27,14 @@ const (
 	dxIPv6Routes     = 3328
 	dxNextHops       = 4096
 	dxECMPPaths      = 8
-	// dxReservePct and dxWarn are the 20% reserve the issue proposes: a
-	// dimension is filling up once only the reserve is left.
+	// dxReservePct is the 20% reserve the issue proposes: a dimension is
+	// filling up once only the reserve is left.
 	dxReservePct = 0.20
 	dxWarn       = 1 - dxReservePct
 )
+
+// dxThresholds is where a dimension is filling up and full.
+var dxThresholds = offload.Thresholds{Warn: dxWarn, Full: 1}
 
 // Finding codes of the DX3000 profile. Each has a fixture in the tests.
 const (
@@ -57,7 +62,7 @@ func DX3000Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 		Cost:       offload.Cost{EntriesV4: 1, EntriesV6: 1},
 		Reader:     dxReader{src: src},
 		Selection:  offload.CommunitySnippet,
-		Thresholds: offload.Thresholds{Warn: dxWarn, Full: 1},
+		Thresholds: dxThresholds,
 		PreChecks:  append(slices.Clone(preChecks), CheckMACRange),
 		Flow:       offload.Flow{NeedsFlow: true},
 		// The LPM profile's timing, assumed: not measured on these chips.
@@ -178,9 +183,9 @@ func (a *Assessment) ecmp(e *routeros.ECMP) {
 func (a *Assessment) fill(dim offload.Dimension, name string, r offload.Reading) {
 	switch {
 	case !r.Known:
-	case r.Used >= r.Total:
+	case float64(r.Used) >= dxThresholds.Full*float64(r.Total):
 		a.add(CodeTableFull, Freeze, offload.FreezePreCheck, dim, "%s: %d of %d", name, r.Used, r.Total)
-	case float64(r.Used) >= dxWarn*float64(r.Total):
+	case float64(r.Used) >= dxThresholds.Warn*float64(r.Total):
 		a.add(CodeTableWarn, Warn, "", "", "%s: %d of %d", name, r.Used, r.Total)
 	}
 }

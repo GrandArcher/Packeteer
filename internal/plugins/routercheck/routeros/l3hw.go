@@ -271,23 +271,33 @@ func (r *Reader) ReadL3HW(ctx context.Context) (L3HW, error) {
 			out.DefaultRoutes = append(out.DefaultRoutes, dr)
 		}
 	}
-	if err := r.readECMP(ctx, &out); err != nil {
-		return out, err
-	}
 	return out, nil
 }
 
-// readECMP reads the IPv4 multipath routes. A path count is the length of a
-// route's comma-separated gateway list.
-func (r *Reader) readECMP(ctx context.Context, out *L3HW) error {
+// ReadL3HWMultipath is ReadL3HW plus the IPv4 multipath routes, for a profile
+// that checks the chip's ECMP limit. It is a separate read because a router
+// with a large table can list many multipath routes. Any failure of the extra
+// read other than a refused login is listed as unread, never an error.
+func (r *Reader) ReadL3HWMultipath(ctx context.Context) (L3HW, error) {
+	out, err := r.ReadL3HW(ctx)
+	if err != nil || !out.Applicable {
+		return out, err
+	}
 	var routes []row
 	if err := r.l3get(ctx, "/ip/route?ecmp=true", &routes); err != nil {
-		if !optional(err) {
-			return authErr(err)
+		if statusOf(err) == http.StatusUnauthorized || ctx.Err() != nil {
+			return out, authErr(err)
 		}
 		out.Unread = append(out.Unread, "multipath routes: "+reason(err))
-		return nil
+		return out, nil
 	}
+	countECMP(routes, &out)
+	return out, nil
+}
+
+// countECMP summarizes the multipath routes. A path count is the length of a
+// route's comma-separated gateway list.
+func countECMP(routes []row, out *L3HW) {
 	for _, rt := range routes {
 		n := 0
 		for _, g := range strings.Split(rt["gateway"], ",") {
@@ -306,7 +316,6 @@ func (r *Reader) readECMP(ctx context.Context, out *L3HW) error {
 			out.ECMP.MaxPaths, out.ECMP.WidestDst = n, rt["dst-address"]
 		}
 	}
-	return nil
 }
 
 // readTopology reads the switch ports, interfaces, and the policy routing

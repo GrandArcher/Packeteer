@@ -299,7 +299,6 @@ func TestAdvancedReadsNotPermittedAreUnreadNotErrors(t *testing.T) {
 	f.status["POST "+pathAdvMon] = http.StatusForbidden
 	f.status["GET "+pathAdvSet] = http.StatusForbidden
 	f.status["GET "+pathSwitch+"/port"] = http.StatusBadRequest
-	f.status["GET "+pathECMP] = http.StatusBadRequest
 	got, err := f.reader(t).ReadL3HW(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -311,7 +310,6 @@ func TestAdvancedReadsNotPermittedAreUnreadNotErrors(t *testing.T) {
 		"advanced monitor: the account may not read it",
 		"l3hw advanced settings: the account may not read it",
 		"switch ports: RouterOS has no such menu or command",
-		"multipath routes: RouterOS has no such menu or command",
 	}
 	if !slices.Equal(got.Unread, want) {
 		t.Errorf("unread = %q", got.Unread)
@@ -432,7 +430,7 @@ func TestOnlyGETsAndMonitorOncePOSTs(t *testing.T) {
 	if !slices.Equal(posts, want) {
 		t.Errorf("POSTs = %q, want %q", posts, want)
 	}
-	if len(reqs) != 19 {
+	if len(reqs) != 18 {
 		t.Errorf("%d requests: %q", len(reqs), reqs)
 	}
 }
@@ -505,7 +503,7 @@ const dx3000Monitor = `[{"state":"ok","ipv4-routes-total":"9100","ipv4-routes-hw
 
 func TestDX3000MACsAndMultipathRoutes(t *testing.T) {
 	f := dx3000(dx3000Monitor)
-	got, err := f.reader(t).ReadL3HW(context.Background())
+	got, err := f.reader(t).ReadL3HWMultipath(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,9 +524,33 @@ func TestDX3000MACsAndMultipathRoutes(t *testing.T) {
 	}
 }
 
-func TestNoMultipathRoutesLeavesECMPNil(t *testing.T) {
-	got, err := chip("7.24.2", fullHW, advLPM).reader(t).ReadL3HW(context.Background())
-	if err != nil || got.ECMP != nil {
-		t.Errorf("ecmp = %+v, err %v", got.ECMP, err)
+func TestMultipathReadIsOptionalAndOnlyForThatReader(t *testing.T) {
+	f := dx3000(dx3000Monitor)
+	// The plain read never asks for the multipath routes.
+	if _, err := f.reader(t).ReadL3HW(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.requests() {
+		if strings.Contains(r, "ecmp") {
+			t.Errorf("ReadL3HW sent %q", r)
+		}
+	}
+	for name, code := range map[string]int{"missing": http.StatusBadRequest, "refused": http.StatusForbidden, "server error": http.StatusInternalServerError} {
+		g := dx3000(dx3000Monitor)
+		g.status["GET "+pathECMP] = code
+		got, err := g.reader(t).ReadL3HWMultipath(context.Background())
+		if err != nil || got.ECMP != nil || !got.Applicable || len(got.Unread) != 1 || !strings.HasPrefix(got.Unread[0], "multipath routes: ") {
+			t.Errorf("%s: err %v unread %q ecmp %+v", name, err, got.Unread, got.ECMP)
+		}
+	}
+	g := dx3000(dx3000Monitor)
+	g.status["GET "+pathECMP] = http.StatusUnauthorized
+	if _, err := g.reader(t).ReadL3HWMultipath(context.Background()); !errors.Is(err, ErrAuth) {
+		t.Errorf("refused login: err = %v", err)
+	}
+	g = dx3000(dx3000Monitor)
+	g.bodies["GET "+pathECMP] = `[]`
+	if got, err := g.reader(t).ReadL3HWMultipath(context.Background()); err != nil || got.ECMP != nil {
+		t.Errorf("no multipath route: %+v, %v", got.ECMP, err)
 	}
 }
