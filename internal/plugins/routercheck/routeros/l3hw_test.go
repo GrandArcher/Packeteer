@@ -26,6 +26,7 @@ const (
 	pathAdvSet   = pathSettings + "/advanced"
 	pathRoute4   = "/ip/route?dst-address=0.0.0.0/0"
 	pathRoute6   = "/ipv6/route?dst-address=::/0"
+	pathECMP     = "/ip/route?ecmp=true"
 )
 
 // l3hwRouter serves JSON bodies by "METHOD path?query" and records every
@@ -105,6 +106,7 @@ func chip(version, monitor, advanced string) *l3hwRouter {
 			{"dst-address":"0.0.0.0/0","gateway":"192.0.2.1","distance":"20","belongs-to":"BGP","bgp-local-pref":"200","active":"true","inactive":"false","hw-offloaded":"true","suppress-hw-offload":"false"},
 			{"dst-address":"0.0.0.0/0","gateway":"192.0.2.2","distance":"250","belongs-to":"Static route","active":"false","inactive":"true","hw-offloaded":"false","suppress-hw-offload":"true"},
 			{"dst-address":"198.51.100.0/24","gateway":"192.0.2.1","distance":"20","belongs-to":"BGP"}]`,
+		"GET " + pathECMP:   `[]`,
 		"GET " + pathRoute6: `[{"dst-address":"::/0","gateway":"2001:db8::1","distance":"20","belongs-to":"BGP","bgp-local-pref":"100","active":"true","hw-offloaded":"false"}]`,
 	}}
 }
@@ -447,6 +449,8 @@ func TestRefusesAnythingOffTheL3HWLists(t *testing.T) {
 		{http.MethodPost, pathMonitor + "/../../../system/reboot", l3hwPost},
 		{http.MethodPost, "/ip/address", l3hwGet},
 		{http.MethodGet, "/ip/route", l3hwGet},
+		{http.MethodGet, pathECMP + "&x=1", l3hwGet},
+		{http.MethodGet, "/ip/route?ecmp=false", l3hwGet},
 		{http.MethodGet, "/ip/route?dst-address=0.0.0.0/0&x=1", l3hwGet},
 		{http.MethodGet, "/user", l3hwGet},
 		{http.MethodGet, "/system/resource", l3hwPost},
@@ -477,5 +481,77 @@ func TestReadingIsJSONWithoutCredentials(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"ipv4_routes_hw":942326`) {
 		t.Errorf("json = %s", b)
+	}
+}
+
+// dx3000 is a CRS326-like router on the 98DX3236: the same REST shapes, the
+// monitor of a small table, bridge and VLAN MACs, and multipath routes with
+// documentation gateways.
+func dx3000(monitor string) *l3hwRouter {
+	f := chip("7.20.1", monitor, `[{"state":"ok"}]`)
+	f.bodies["GET /system/resource"] = `{"version":"7.20.1 (stable)","board-name":"CRS326-24G-2S+"}`
+	f.bodies["GET /interface/bridge"] = `[{"name":"bridge1","disabled":"false","l3-hw-offloading":"true","mac-address":"02:00:5E:00:53:01"}]`
+	f.bodies["GET /interface/vlan"] = `[{"name":"vlan100","disabled":"false","interface":"bridge1","mac-address":"02:00:5E:00:53:02"}]`
+	f.bodies["GET "+pathECMP] = `[
+		{"dst-address":"198.51.100.0/24","gateway":"192.0.2.1,192.0.2.2","belongs-to":"BGP","ecmp":"true"},
+		{"dst-address":"203.0.113.0/24","gateway":"192.0.2.1,192.0.2.2,192.0.2.3,192.0.2.4,192.0.2.5,192.0.2.6,192.0.2.7,192.0.2.8,192.0.2.9","belongs-to":"BGP","ecmp":"true"},
+		{"dst-address":"192.0.2.0/24","gateway":"192.0.2.1","belongs-to":"BGP","ecmp":"true"}]`
+	return f
+}
+
+const dx3000Monitor = `[{"state":"ok","ipv4-routes-total":"9100","ipv4-routes-hw":"9000","ipv4-routes-cpu":"100","ipv4-hosts":"212","ipv6-routes-total":"40","ipv6-routes-hw":"40","ipv6-routes-cpu":"0","nexthop-cap":"4096","nexthop-usage":"37"}]`
+
+func TestDX3000MACsAndMultipathRoutes(t *testing.T) {
+	f := dx3000(dx3000Monitor)
+	got, err := f.reader(t).ReadL3HWMultipath(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Applicable || got.Monitor.IPv4RoutesHW != 9000 || got.Monitor.IPv4Hosts != 212 || got.Monitor.NexthopCap != 4096 {
+		t.Errorf("monitor = %+v", got.Monitor)
+	}
+	if got.Bridges[0].MAC != "02:00:5E:00:53:01" || got.VLANs[0].MAC != "02:00:5E:00:53:02" {
+		t.Errorf("macs = %q %q", got.Bridges[0].MAC, got.VLANs[0].MAC)
+	}
+	// A route with one gateway is not multipath whatever the query returned.
+	if want := (&ECMP{Routes: 2, MaxPaths: 9, WidestDst: "203.0.113.0/24"}); got.ECMP == nil || *got.ECMP != *want {
+		t.Errorf("ecmp = %+v", got.ECMP)
+	}
+	for _, r := range f.requests() {
+		if !strings.HasPrefix(r, "GET ") && !strings.HasPrefix(r, "POST /rest/interface/ethernet/switch/l3hw-settings/") {
+			t.Errorf("request that could change the router: %q", r)
+		}
+	}
+}
+
+func TestMultipathReadIsOptionalAndOnlyForThatReader(t *testing.T) {
+	f := dx3000(dx3000Monitor)
+	// The plain read never asks for the multipath routes.
+	if _, err := f.reader(t).ReadL3HW(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.requests() {
+		if strings.Contains(r, "ecmp") {
+			t.Errorf("ReadL3HW sent %q", r)
+		}
+	}
+	for name, code := range map[string]int{"missing": http.StatusBadRequest, "refused": http.StatusForbidden, "server error": http.StatusInternalServerError} {
+		g := dx3000(dx3000Monitor)
+		g.status["GET "+pathECMP] = code
+		got, err := g.reader(t).ReadL3HWMultipath(context.Background())
+		if err != nil || got.ECMP != nil || !got.Applicable || len(got.Unread) != 1 || !strings.HasPrefix(got.Unread[0], "multipath routes: ") ||
+			(code == http.StatusInternalServerError && strings.Contains(got.Unread[0], "no such menu")) {
+			t.Errorf("%s: err %v unread %q ecmp %+v", name, err, got.Unread, got.ECMP)
+		}
+	}
+	g := dx3000(dx3000Monitor)
+	g.status["GET "+pathECMP] = http.StatusUnauthorized
+	if _, err := g.reader(t).ReadL3HWMultipath(context.Background()); !errors.Is(err, ErrAuth) {
+		t.Errorf("refused login: err = %v", err)
+	}
+	g = dx3000(dx3000Monitor)
+	g.bodies["GET "+pathECMP] = `[]`
+	if got, err := g.reader(t).ReadL3HWMultipath(context.Background()); err != nil || got.ECMP != nil {
+		t.Errorf("no multipath route: %+v, %v", got.ECMP, err)
 	}
 }

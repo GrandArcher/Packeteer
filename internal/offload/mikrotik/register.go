@@ -14,6 +14,13 @@ func init() {
 		panic(err)
 	}
 	config.RegisterOffloadProfile(p, checkRouter)
+	dx, err := DX3000Profile(nil)
+	if err != nil {
+		panic(err)
+	}
+	// No router check: a config cannot run this profile at report yet, so
+	// the run level is refused before any router setting matters.
+	config.RegisterOffloadProfile(dx, nil)
 }
 
 // OptionsOf is the profile options of one offload_aware router.

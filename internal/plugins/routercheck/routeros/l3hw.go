@@ -35,6 +35,7 @@ var l3hwGet = readonly.NewAllowlist(
 	`/ip/firewall/filter`,
 	`/ip/firewall/nat`,
 	`/ip/route\?dst-address=0\.0\.0\.0/0`,
+	`/ip/route\?ecmp=true`,
 	`/ipv6/route\?dst-address=::/0`,
 )
 
@@ -76,6 +77,10 @@ type L3HW struct {
 
 	// DefaultRoutes lists every 0.0.0.0/0 and ::/0 route, active or not.
 	DefaultRoutes []DefaultRoute `json:"default_routes,omitempty"`
+
+	// ECMP summarizes the IPv4 multipath routes: how many there are and the
+	// widest one. Nil when there is none or the account may not read them.
+	ECMP *ECMP `json:"ecmp,omitempty"`
 
 	// Unread names what the account or this RouterOS version did not
 	// give, with the reason.
@@ -152,8 +157,18 @@ type Iface struct {
 	L3HW     bool   `json:"l3_hw_offloading"`
 	// Parent is the interface a VLAN interface sits on.
 	Parent string `json:"parent,omitempty"`
+	// MAC is the interface's mac-address.
+	MAC string `json:"mac,omitempty"`
 	// Mode is the bonding mode of a bond.
 	Mode string `json:"mode,omitempty"`
+}
+
+// ECMP is the IPv4 multipath routes of the router.
+type ECMP struct {
+	Routes int `json:"routes"`
+	// MaxPaths is the most gateways one of them lists, on WidestDst.
+	MaxPaths  int    `json:"max_paths"`
+	WidestDst string `json:"widest_dst"`
 }
 
 // DefaultRoute is one 0.0.0.0/0 or ::/0 route.
@@ -259,6 +274,54 @@ func (r *Reader) ReadL3HW(ctx context.Context) (L3HW, error) {
 	return out, nil
 }
 
+// ReadL3HWMultipath is ReadL3HW plus the IPv4 multipath routes, for a profile
+// that checks the chip's ECMP limit. It is a separate read because a router
+// with a large table can list many multipath routes. Any failure of the extra
+// read other than a refused login is listed as unread, never an error.
+func (r *Reader) ReadL3HWMultipath(ctx context.Context) (L3HW, error) {
+	out, err := r.ReadL3HW(ctx)
+	if err != nil || !out.Applicable {
+		return out, err
+	}
+	var routes []row
+	if err := r.l3get(ctx, "/ip/route?ecmp=true", &routes); err != nil {
+		if statusOf(err) == http.StatusUnauthorized || ctx.Err() != nil {
+			return out, authErr(err)
+		}
+		why := err.Error()
+		if optional(err) {
+			why = reason(err)
+		}
+		out.Unread = append(out.Unread, "multipath routes: "+why)
+		return out, nil
+	}
+	countECMP(routes, &out)
+	return out, nil
+}
+
+// countECMP summarizes the multipath routes. A path count is the length of a
+// route's comma-separated gateway list.
+func countECMP(routes []row, out *L3HW) {
+	for _, rt := range routes {
+		n := 0
+		for _, g := range strings.Split(rt["gateway"], ",") {
+			if strings.TrimSpace(g) != "" {
+				n++
+			}
+		}
+		if n < 2 {
+			continue
+		}
+		if out.ECMP == nil {
+			out.ECMP = &ECMP{}
+		}
+		out.ECMP.Routes++
+		if n > out.ECMP.MaxPaths {
+			out.ECMP.MaxPaths, out.ECMP.WidestDst = n, rt["dst-address"]
+		}
+	}
+}
+
 // readTopology reads the switch ports, interfaces, and the policy routing
 // that decides whether traffic can stay in hardware.
 func (r *Reader) readTopology(ctx context.Context, out *L3HW) error {
@@ -285,7 +348,7 @@ func (r *Reader) readTopology(ctx context.Context, out *L3HW) error {
 			return authErr(err)
 		}
 		for _, x := range rows {
-			*l.dst = append(*l.dst, Iface{Name: x["name"], Disabled: yes(x["disabled"]), L3HW: yes(x["l3-hw-offloading"]), Parent: x["interface"], Mode: x["mode"]})
+			*l.dst = append(*l.dst, Iface{Name: x["name"], Disabled: yes(x["disabled"]), L3HW: yes(x["l3-hw-offloading"]), Parent: x["interface"], Mode: x["mode"], MAC: x["mac-address"]})
 		}
 	}
 	var rules, vrfs, mangle, filter, nat, vrrp []row
