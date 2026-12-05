@@ -8,7 +8,7 @@ Some routers forward from a small hardware table and send everything else throug
 
 - Opt-in and off by default. It is `dry_run` only: it reads, plans and reports. `enforce` is not available, because no profile allows it (the bench-gated issue is #743), and the settings editor and a federation push refuse it.
 - It works in every `mode`. A profile never changes `mode`; the shipped default stays `observe`.
-- It never announces or edits a default route (`0.0.0.0/0`, `::/0`), a distance or a local-pref, and never writes router config. Snippets are text for an operator to review.
+- It never announces or edits a default route (`0.0.0.0/0`, `::/0`), a distance or a local-pref, and never writes router config. Snippets are text for an operator to review. The only exception under review, not built, is [default-route attribute enforcement](default-route-attributes.md) (#757): opt-in, off by default, for `distance` and local-pref on operator-tagged defaults.
 - Packeteer announces only prefixes in the learned RIB view, as before. The mode adds no announcement.
 - The mode is refused together with `ixp:`.
 
@@ -47,7 +47,7 @@ A default route is the one prefix that matches everything, so where it lives dec
 - **Default IN hardware** (`in_hw`). The default is in the table and a missed prefix follows it. A fix then has a `covered_by_default` state: leaving it out of hardware sends its traffic to the default's next hop, which may be the wrong provider. Only `cisco-asr9k` declares it, and it stops at `report`: the dry-run report has no `covered_by_default` state yet, so nothing is planned under this rule.
 - **Not applicable.** Software routers have no table (`none`), and unverified platforms are not evaluated (`refuse`).
 
-Under either rule Packeteer only recommends. It never edits a default's distance or local-pref: [ranked backup defaults](../mikrotik.md#ranked-backup-defaults) print a snippet for review.
+Under either rule Packeteer only recommends today. It never edits a default's distance or local-pref (see [default-route-attributes.md](default-route-attributes.md) for the reviewed opt-in exception that is not built): [ranked backup defaults](../mikrotik.md#ranked-backup-defaults) print a snippet for review.
 
 ## Profile table
 
@@ -69,5 +69,6 @@ The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](
 ## Not built
 
 - `enforce`: installing and withholding for real (#743).
+- Applying a default's distance or local-pref (#757 design, a separate implementation issue): it needs the owner sign-off on the design first.
 - Learning the cost of a fix with a different next hop from the change in usage after an install (G7). The budget assumes 1 entry per IPv4 route and 2 per IPv6 route, and the next-hop dimension is budgeted on its own.
 - Reading any platform other than RouterOS L3HW and, at `report` only, the ASR 9000 CEF resources. The ASR 9000 profile has no transport: a caller supplies a `Runner` that sends one command, and the profile refuses any command that is not `show`. Nothing in the controller polls it yet, and a config that enables it is refused, because `report` is below the lowest `run` (`dry_run`).
