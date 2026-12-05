@@ -137,7 +137,7 @@ func AssessDX3000(l routeros.L3HW) Assessment {
 		dim  offload.Dimension
 		name string
 	}{{offload.FIBv4, "IPv4 routes and hosts"}, {offload.FIBv6, "IPv6 routes"}, {offload.NextHops, "next hops"}} {
-		a.fill(d.dim, d.name, dxReading(l, d.dim))
+		a.fill(dxThresholds, d.dim, d.name, dxReading(l, d.dim))
 	}
 	return a
 }
@@ -178,14 +178,14 @@ func (a *Assessment) ecmp(e *routeros.ECMP) {
 	}
 }
 
-// fill warns when a dimension has only its reserve left and freezes when it
-// is full: a full table keeps only the longer prefixes in hardware.
-func (a *Assessment) fill(dim offload.Dimension, name string, r offload.Reading) {
+// fill warns when a dimension reaches th.Warn of its total and freezes when
+// it is full: a full table keeps only the longer prefixes in hardware.
+func (a *Assessment) fill(th offload.Thresholds, dim offload.Dimension, name string, r offload.Reading) {
 	switch {
 	case !r.Known:
-	case float64(r.Used) >= dxThresholds.Full*float64(r.Total):
+	case float64(r.Used) >= th.Full*float64(r.Total):
 		a.add(CodeTableFull, Freeze, offload.FreezePreCheck, dim, "%s: %d of %d", name, r.Used, r.Total)
-	case float64(r.Used) >= dxThresholds.Warn*float64(r.Total):
+	case float64(r.Used) >= th.Warn*float64(r.Total):
 		a.add(CodeTableWarn, Warn, "", "", "%s: %d of %d", name, r.Used, r.Total)
 	}
 }

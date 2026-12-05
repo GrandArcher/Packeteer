@@ -57,6 +57,10 @@ const (
 	installsPerRound   = 64
 )
 
+// lpmThresholds is where a dimension is filling up and full, for the LPM
+// profile and the profiles that take its thresholds.
+var lpmThresholds = offload.Thresholds{Warn: nexthopWarn, Full: nexthopFull}
+
 // A full round of installs, swaps (two changes each) and sheds must stay
 // under the re-index limit; this fails to compile otherwise.
 const _ = uint(maxChangesPerBatch - 1 - (installsPerRound + 2*swapsPerRound + shedsPerRound))
@@ -105,7 +109,7 @@ func Profile(opts Options, src func() (Snapshot, bool)) (offload.Profile, error)
 		Cost:       offload.Cost{EntriesV4: 1, EntriesV6: ipv6Entries},
 		Reader:     newReader(opts, src),
 		Selection:  offload.CommunitySnippet,
-		Thresholds: offload.Thresholds{Warn: nexthopWarn, Full: nexthopFull},
+		Thresholds: lpmThresholds,
 		PreChecks:  slices.Clone(preChecks),
 		Flow:       offload.Flow{NeedsFlow: true},
 		Timing:     offload.Timing{InstallSeconds: routeIndexSec + queueDrainSec, AgeOutSeconds: routeIndexSec + queueDrainSec},

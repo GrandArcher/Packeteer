@@ -18,9 +18,15 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
-	// No router check: a config cannot run this profile at report yet, so
-	// the run level is refused before any router setting matters.
+	// No router check for either report-level profile: a config cannot run
+	// them at report yet, so the run level is refused before any router
+	// setting matters.
 	config.RegisterOffloadProfile(dx, nil)
+	dx7, err := DX7335Profile(nil)
+	if err != nil {
+		panic(err)
+	}
+	config.RegisterOffloadProfile(dx7, nil)
 }
 
 // OptionsOf is the profile options of one offload_aware router.
