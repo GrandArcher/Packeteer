@@ -1,0 +1,2 @@
+ubnt@er-lab:~$ show configuration commands | match "offload|flow-accounting"
+set system host-name er-lab

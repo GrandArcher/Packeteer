@@ -50,7 +50,7 @@ A community report is a single person's account on a public forum. It is cited a
 | G17 | MikroTik re-indexes the table after 128 changes in one batch. The manual says only that adding route entries causes an index rebuild that grows hardware memory by 0 to 5 entries; it gives no 128. | 128: NOTES, **unverified**; rebuild: MT-L3HW ("Partial offloading", DX8xxx note) | handled: a round makes at most 64 installs, 16 swaps (two changes each) and 16 sheds, under 128. The per-minute swap cap exists in the planner but this profile does not set it. |
 | G18 | Advertise before install: a BGP speaker can advertise a route to its peers before the route is in the forwarding table. FRR has an opt-in `bgp suppress-fib-pending` that waits for the FIB, and it does not withdraw a route later deleted from the dataplane. | FRR-BGP | docs only: Packeteer neither changes this nor waits for hardware before an announcement, and the dry run announces nothing. |
 | G19 | Install confirmation is asynchronous: FRR zebra's kernel ACK says nothing about the offload state, and offload notification arrives later. | FRR-ZEBRA (`--asic-offload`) | handled: a reading is trusted only after the profile's timing (15 s for `mikrotik-l3hw-lpm`). |
-| G20 | A flow cache is flushed on every FIB change: EdgeRouter offload clears its flows when the routing table changes, with a switch to disable the flush (as summarized by a search result). | UISP-ER: **unverified** | not built: no EdgeRouter profile; the swap-rate cap exists for this class of platform. |
+| G20 | A flow cache is flushed on every FIB change: EdgeRouter offload clears its flows when the routing table changes, with a switch to disable the flush (as summarized by a search result). | UISP-ER: **unverified** | report: `ubiquiti-edgerouter` warns `fib_change_flushes_flows` while offload is on and the flush is not switched off, and `swap_rate_uncapped` when no swap cap is planned. It stops at `report`, so nothing is swapped. The setting that switches the flush off is not named: the operator says so with `FlushDisabled`. |
 | G21 | Usage displays can be wrong: a Juniper QFX5200 showed a used count above its maximum. | NOTES: **unverified** | handled: used above cap is an insane reading and freezes. |
 | G22 | A software version can change offload behavior: on RouterOS 7.11.2 IPv6 routes ignored `suppress-hw-offload`, which the poster says 7.12rc1 fixed. | MT-F1 (community report): **unverified** | docs only: the version rules of M30 to M32 do not cover 7.11.x. |
 | G23 | A reader that is unavailable gives unknown, never zero: a missing reading freezes and never sheds. | Design (#732, #733) | handled: the budget freezes on a missing, stale or insane reading. |
@@ -95,6 +95,16 @@ A community report is a single person's account on a public forum. It is cited a
 | A3 | A Trident card's scale profile (`hw-module profile scale`: `default`, `l3`, `l3xl`) takes effect only after the line card reloads. | CISCO-TN | handled: with `ScaleProfile` set to `l3` or `l3xl`, a card that still reports the default maximum warns `scale_profile_mismatch`. The profile never configures it. |
 | A4 | `show cef platform resource location` can take up to 15 minutes on 4.3.2 and later; the `summary` form is the one for those releases. | CISCO-TN | handled: only the `summary` form is read. |
 | A5 | Everything else about ASR 9000 offload: Typhoon thresholds, the state names, behavior of other IOS XR releases, `show cef platform oor`. | none: not opened | not built: not read, so not claimed. |
+
+## Ubiquiti EdgeRouter cases (E)
+
+The page UISP-ER could not be opened, so every row is **unverified**: the scope comes from issue #751, and the fixtures are lab values in the `show configuration commands` layout.
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| E1 | Offload is a flow cache, not a FIB: a flow-cache miss goes to the CPU, and there is no route budget. The flow table has 8192 buckets by default. | UISP-ER: **unverified** | report: profile `ubiquiti-edgerouter` has the `flow_table` dimension, miss `flow_cache`, and default policy not applicable. It has no reader; the size is an operator setting. |
+| E2 | Every FIB change flushes the offloaded flows, so each fix is a CPU spike (G20). | UISP-ER: **unverified** | report: warns `fib_change_flushes_flows` and `swap_rate_uncapped`. |
+| E3 | NetFlow does not see offloaded traffic, so it cannot rank by volume (G13). | UISP-ER: **unverified** | report: warns `netflow_not_offloaded` when a `flow-accounting netflow` line is present and offload is on. |
 
 ## Adding a case
 

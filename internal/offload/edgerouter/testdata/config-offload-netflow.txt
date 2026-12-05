@@ -1,0 +1,6 @@
+ubnt@er-lab:~$ show configuration commands | match "offload|flow-accounting"
+set system flow-accounting interface eth0
+set system flow-accounting netflow server 192.0.2.50 port 2055
+set system flow-accounting netflow version 9
+set system offload hwnat enable
+set system offload ipv4 forwarding enable
