@@ -110,7 +110,10 @@ func TestAssess(t *testing.T) {
 }
 
 func TestAssessCarriesFlowTableSize(t *testing.T) {
-	f, _ := ParseConfig(fixture(t, "config-offload-default.txt"))
+	f, err := ParseConfig(fixture(t, "config-offload-default.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err := Assess(f, Options{})
 	if err != nil || a.FlowBuckets != 8192 || !a.Offloading {
 		t.Fatalf("default: %+v, %v", a, err)
@@ -146,7 +149,7 @@ func TestMaxRunIsReport(t *testing.T) {
 	if p.ID != "ubiquiti-edgerouter" || p.MaxRun != offload.Report || p.Status != offload.Partial {
 		t.Fatalf("profile = %s %s %s", p.ID, p.MaxRun, p.Status)
 	}
-	if p.DefaultPolicy.Kind != offload.NotApplicable || p.Miss != offload.FlowCache || p.Selection != offload.ObserveFlags || p.Reader != nil {
+	if p.DefaultPolicy.Kind != offload.NotApplicable || p.Miss != offload.FlowCache || p.Selection != offload.ObserveFlags || p.Reader != nil || !p.Flow.NeedsFlow {
 		t.Errorf("default %s, miss %s, selection %s, reader %v", p.DefaultPolicy.Kind, p.Miss, p.Selection, p.Reader)
 	}
 	if !slices.Equal(p.Dimensions, []offload.Dimension{offload.FlowTable}) ||
