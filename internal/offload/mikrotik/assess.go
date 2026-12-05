@@ -96,16 +96,7 @@ func (a *Assessment) add(code string, sev Severity, reason offload.FreezeReason,
 // and the thresholds to one reading. It does not need the budget readings.
 func Assess(l routeros.L3HW, opts Options) Assessment {
 	a := Assessment{MaxRun: offload.DryRun, IPv4Hosts: l.Monitor.IPv4Hosts}
-	if !l.Applicable {
-		a.add(CodeNotApplicable, Warn, "", "", "the router exposes no L3HW monitor (no switch chip, a CHR, or RouterOS older than 7.10)")
-		// RouterOS before 7.10 has no monitor, so the version rules must run
-		// here: they are the only place a 7.3 to 7.9 router is told apart.
-		if _, ok := parseVersion(l.Version); ok {
-			a.version(l.Version)
-		}
-		if a.MaxRun == offload.DryRun {
-			a.MaxRun = offload.Refuse
-		}
+	if a.notApplicable(l) {
 		return a
 	}
 	a.version(l.Version)
@@ -116,6 +107,25 @@ func Assess(l routeros.L3HW, opts Options) Assessment {
 	a.preChecks(l)
 	a.thresholds(l)
 	return a
+}
+
+// notApplicable handles a router with no L3HW monitor and reports whether it
+// did. Such a router is refused unless a version rule makes it report only.
+func (a *Assessment) notApplicable(l routeros.L3HW) bool {
+	if l.Applicable {
+		return false
+	}
+	a.add(CodeNotApplicable, Warn, "", "", "the router exposes no L3HW monitor (no switch chip, a CHR, or RouterOS older than 7.10)")
+	// RouterOS before 7.10 has no monitor, so the version rules must run
+	// here: they are the only place a 7.3 to 7.9 router is told apart.
+	a.MaxRun = offload.DryRun
+	if _, ok := parseVersion(l.Version); ok {
+		a.version(l.Version)
+	}
+	if a.MaxRun != offload.Report {
+		a.MaxRun = offload.Refuse
+	}
+	return true
 }
 
 func (a *Assessment) version(raw string) {
