@@ -4,6 +4,10 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ## [Unreleased]
 
+### Added
+
+- `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
+
 ## [1.14.0] - 2026-12-04
 
 v1.14 adds the opt-in offload-aware mode, dry run only (one new row, partial; 148 rows, 138 done), default `mode: observe`, inject off.
