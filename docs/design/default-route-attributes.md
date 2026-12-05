@@ -35,7 +35,7 @@ After, only in this mode and only with the rails below:
    - after a crash, at the next start (the sweep below);
    - on stale data: the reader's reading, or the measurements behind the decision, older than the limit (the reader limit is 3 x `recheck`, as in the budget; the measurement limit is the existing max result age).
 6. **Start-up sweep.** On every start, before the first round, Packeteer reads every `packeteer`-tagged default on each configured router and compares it with the state file. A tagged default whose value differs from the recorded original, with no current decision (a new process has none), is restored. States are in the next section.
-7. **Rate limits.** At most one change per router per `change_interval` (proposed 10 minutes, not below 5). A change is one batch: the defaults of one ranking decision for that router, written in an order that keeps rail 4 true after every single write. After any failover there is a cooldown (proposed 10 minutes) with no change. A flap quarantine stops changes after two reversals in an hour (see [Flap quarantine](#flap-quarantine)). Ranking keeps its own hysteresis: a provider must beat the one above it by more than 25%, and the order then holds for 15 minutes ([../mikrotik.md](../mikrotik.md#ranked-backup-defaults)).
+7. **Rate limits.** At most one change per router per `change_interval` (proposed 10 minutes, not below 5). This file reads "a change" as one batch, because swapping two ranks needs two writes; the owner confirms that reading at sign-off. A batch is the defaults of one ranking decision for that router, written in an order that keeps rail 4 true after every single write. After any failover there is a cooldown (proposed 10 minutes) with no change. A flap quarantine stops changes after two reversals in an hour (see [Flap quarantine](#flap-quarantine)). Ranking keeps its own hysteresis: a provider must beat the one above it by more than 25%, and the order then holds for 15 minutes ([../mikrotik.md](../mikrotik.md#ranked-backup-defaults)).
 8. **Freeze on unknown.** The reasons below freeze changes: no new write, no snippet. The rollback rules (rail 5) still apply while frozen.
 9. **Lab job.** The implementation needs the lab job described below, green in CI, before it merges.
 10. **Threat model.** [../THREAT_MODEL.md](../THREAT_MODEL.md#default-route-attribute-enforcement) has an entry for it.
@@ -59,7 +59,7 @@ How the sweep treats each tagged object it finds:
 |---|---|
 | Equals the original | Nothing. |
 | Equals the last written value, or the pending intent | Restore the original. A crash between "intent stored" and "write sent" ends here too. |
-| Equals neither | The operator changed it. Never overwritten: the current value becomes the new original, logged with before and after. |
+| Equals neither | Restored to the original, as the rail says, and logged with before and after. A tagged object belongs to Packeteer: an operator who wants to change its value removes the `packeteer` tag first (an untagged object is never written). |
 | Tagged but absent from the state file | Not written. The router freezes as `unrecorded_tag` because the original is unknown. |
 | In the state file but gone from the router | Dropped from the record, logged. |
 | State file missing or unreadable | Nothing is written. Every tagged object is `unrecorded_tag`. |
@@ -104,7 +104,7 @@ A CI job on a disposable RouterOS CHR (as `lab/e2e-chr.sh`) with FRR as the upst
 3. **Failover.** Taking the active default's gateway down freezes changes until the settle time and the cooldown pass, and nothing flaps.
 4. **Rollback.** SIGTERM restores every tagged value. Stale measurements (probe source stopped) and a stale reader (REST blocked) restore too.
 5. **Crash.** `kill -9` leaves the changed values; the next start restores them before the first round.
-6. **Sweep edge cases.** An operator edit while Packeteer is down is kept and re-recorded; a missing state file writes nothing and freezes `unrecorded_tag`.
+6. **Sweep edge cases.** A tagged value edited while Packeteer is down is restored; a missing state file writes nothing and freezes `unrecorded_tag`.
 7. **Observe and suggest.** With `enforce: true` and `mode: observe`, no write reaches the router.
 
 CHR has no switch chip, so hardware offload behavior is not part of this job (see [offload-aware.md](offload-aware.md)); it stays a bench item.
