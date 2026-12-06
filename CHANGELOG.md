@@ -8,7 +8,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 - `internal/offload`: default-in core (required set R, fit test, refuse rule, covered / needs-slot / withheld fix states); no profile uses it yet, announces nothing (#744).
 - `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
-- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile with config-line parsing and flush, swap-cap and NetFlow warnings; stops at `report`, `-check` refuses it, nothing calls it yet (#751).
+- `internal/offload/edgerouter`: `ubiquiti-edgerouter` profile with config-line parsing and flush, swap-cap and NetFlow warnings; stops at `report`, `-check` refuses it enabled, nothing calls it yet (#751).
 - Docs: safety review for opt-in default-route distance and local-pref enforcement (rails, rollback and sweep states, freezes, lab job); charter and threat model updated; no code (#757).
 - `internal/offload/mikrotik`: the `mikrotik-l3hw-dx3000` profile (CRS 98DX3236/226S/224S/2528): capacities, MAC-range pre-check, ECMP warning; at report, `-check` refuses higher levels (#745).
 - `internal/offload/mikrotik`: the `mikrotik-l3hw-dx7335` profile (CRS812, CRS804): route ceilings, FastTrack/NAT warnings; at report, `-check` refuses higher levels (#746).
