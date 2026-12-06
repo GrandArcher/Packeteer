@@ -186,6 +186,17 @@ Profile `mikrotik-l3hw-dx3000` (#745, `internal/offload/mikrotik`) covers Router
 
 Rollback: nothing is written to the router or the config. Revert #745 to drop the profile.
 
+## Offload profile mikrotik-l3hw-dx7335
+
+Profile `mikrotik-l3hw-dx7335` (#746, `internal/offload/mikrotik`) covers RouterOS L3HW on the 98DX7335 switch chip (CRS812 and CRS804). It ships at `report`, its maximum run level: it reads and reports, and never suggests or selects. `-check` and the loader refuse `run: dry_run` and `run: enforce` for it, and the config has no `report` run level yet, so no config can run it today. Raising it needs a vendor-doc source for every behavior below and a lab or bench test. It never writes router config and never touches a default route.
+
+- Default route and miss: out of hardware as the LPM profile; a miss goes to the CPU (assumed, unverified on this chip). Selection is the `suppress-hw-offload` community snippet.
+- Dimensions: IPv4 routes in hardware against 240,000 and IPv6 routes in hardware against 40,000 (the manual's "up to" figures, which depend on the table's shape; IPv6 read only with `ipv6-hw` on), and next hops against the `nexthop-cap` the router reports (16K in the manual). This chip keeps connected hosts and /32 and /128 entries in the FDB, so hosts are not counted against the routes. IPv4 and IPv6 share the routing memory, which the profile does not model. No monitor of this chip has been captured, so the route caps are the profile's, not read from the router.
+- Thresholds: those of the LPM profile. A dimension at 90% warns (`table_warn`, `nexthop_warn`) and at 100% freezes (`table_full`, `nexthop_exhausted`); a shortest hardware prefix above 0 freezes (`shwp_above_zero`).
+- Pre-checks, timing and versions: the L2 and feature pre-checks, the 15 s timing (assumed, not measured here) and the RouterOS version rules of the LPM profile. The manual lists FastTrack and NAT connection offloading as "to be announced" for this chip and says the software support is still in development, so every applicable router gets a `software_in_development` warning, and one with `fasttrack-hw` on or a NAT rule also gets `fasttrack_nat_tba`. Neither limits anything.
+
+Rollback: nothing is written to the router or the config. Revert #746 to drop the profile.
+
 ## Offload dry-run report
 
 With `offload_aware.enabled: true` and `profile: mikrotik-l3hw-lpm` (#738), Packeteer reads each listed router every `recheck` with the L3HW reader above and builds a report of what the router's hardware table would take if the fixes `inject` wants were installed. It works in `observe`, `suggest` and `inject`, and only reports: it announces nothing, installs nothing, writes nothing to a router and never edits a default route. The fixes are the improvements Decide holds when the latest round is decided again under inject on a copy of the state, minus those the announcer would refuse (not in the learned RIB, leak-watch hold, inbound or mitigation reservation), so the report and the Blast radius preview name the same prefixes. Fixes are prefixes in the learned RIB, plus sub-ranges the opt-in `synthesize` block would announce under its #122 rails. A router with no `offload_aware` entry is not read and is not in the report.
