@@ -31,8 +31,10 @@ var profileRe = regexp.MustCompile(`(?i)^Profile active:\s*([\w-]+)`)
 // `show pfe route summary hw` (Juniper show pfe route reference, QFX Series
 // and EX4600). Header lines (Slot, Unit, the column titles and the rule) are
 // skipped. A row is its type words followed by four numbers; Free and % free
-// are not used, because Max and Used are the documented counts. Output with
-// no row is an error, never an empty table.
+// are not used, because Max and Used are the documented counts, and either may
+// be negative on a display bug. An LPM or host row that does not parse is an
+// error, never a skipped row: a skipped row could hide a table that is full.
+// Output with no row is an error, never an empty table.
 func ParseTable(text string) (Table, error) {
 	var t Table
 	for _, line := range strings.Split(text, "\n") {
@@ -46,16 +48,19 @@ func ParseTable(text string) (Table, error) {
 			continue
 		}
 		n := len(f)
-		if _, err := strconv.ParseFloat(f[n-1], 64); err != nil {
-			continue
-		}
+		row := Row{Type: strings.ToLower(strings.Join(f[:n-4], " "))}
 		max, err1 := strconv.ParseUint(f[n-4], 10, 64)
 		used, err2 := strconv.ParseUint(f[n-3], 10, 64)
-		_, err3 := strconv.ParseUint(f[n-2], 10, 64)
-		if err1 != nil || err2 != nil || err3 != nil {
+		_, err3 := strconv.ParseInt(f[n-2], 10, 64)
+		_, err4 := strconv.ParseFloat(f[n-1], 64)
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			if row.kind() != kindOther {
+				return Table{}, fmt.Errorf("junosqfx: row %q is not Max Used Free %% free numbers", line)
+			}
 			continue
 		}
-		t.Rows = append(t.Rows, Row{Type: strings.ToLower(strings.Join(f[:n-4], " ")), Max: max, Used: used})
+		row.Max, row.Used = max, used
+		t.Rows = append(t.Rows, row)
 	}
 	if len(t.Rows) == 0 {
 		return Table{}, errors.New("junosqfx: no Type Max Used Free rows in the output")

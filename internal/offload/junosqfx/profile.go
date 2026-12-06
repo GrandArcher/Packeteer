@@ -27,10 +27,10 @@ const cmdSummary = "show pfe route summary hw"
 // The owner proposed 80% in #747; no bench has measured it.
 const freezeAt = 0.8
 
-// MaxSwapsPerMinute is the cap on swaps a later run level must keep under:
+// maxSwapsPerMinute is the cap on swaps a later run level must keep under:
 // an FPC crashed on large-scale next-hop changes (PR 1854995, KB94708). The
 // number is a proposal, not a vendor figure.
-const MaxSwapsPerMinute = 6
+const maxSwapsPerMinute = 6
 
 // Runner runs one CLI command on the router and returns its text.
 type Runner func(ctx context.Context, command string) (string, error)
@@ -133,7 +133,7 @@ func Profile(opts Options, run Runner) (offload.Profile, error) {
 		KnownBad: []offload.KnownBad{{
 			Version: "unknown: no fixed release checked",
 			Reason: fmt.Sprintf("FPC crash on large-scale next-hop changes (PR 1854995, KB94708): keep swaps at or under %d per minute",
-				MaxSwapsPerMinute),
+				maxSwapsPerMinute),
 		}},
 	}
 	return p, p.Validate()

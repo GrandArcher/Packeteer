@@ -41,7 +41,7 @@ Milestones:
   - The dry-run verdict is `overflow` when the router's own counters show a spill (`ipv4-routes-cpu` growth, `ipv4-shortest-hw-prefix` above 0) or the next-hop cap (#781).
   - Mid-cut dry-run fixes: the `vrf` pre-check ignores a main-table-only router (#771), a monitor with no `state` field no longer freezes as `l3hw_disabled` (#772), and an IPv4 /32 is a host entry, not charged to the LPM dimension (#773).
   - It only reports and prints text, in every mode; a config without an `offload_aware` entry behaves as before.
-- **v1.15**: no new rows. The `cisco-asr9k` offload profile parses Cisco ASR 9000 CEF resource states and leaf usage (`show` commands only) and ships at `report`. The `junos-qfx` profile (QFX5100/5200/5120, EX4600) parses `show pfe route summary hw`, freezes at 80% or on used above max, warns on a UFT profile change, and ships at `report` too (#747). A config that enables it is refused and nothing polls a router yet, so the opt-in offload-aware row stays partial (#750).
+- **v1.15**: no new rows. The `cisco-asr9k` offload profile parses Cisco ASR 9000 CEF resource states and leaf usage (`show` commands only) and ships at `report`. The `junos-qfx` profile (QFX5100/5200/5120, EX4600) parses `show pfe route summary hw`, freezes at 80% or on used above max, warns on a UFT profile change, and ships at `report` too (#747). A config that enables either is refused and nothing polls a router yet, so the opt-in offload-aware row stays partial (#750).
 
 ## Summary
 

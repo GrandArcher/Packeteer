@@ -72,6 +72,15 @@ func TestParseTable(t *testing.T) {
 			t.Errorf("row %d = %+v, want %+v", i, tb.Rows[i], r)
 		}
 	}
+	// A display bug can print a negative Free and % free beside Used above
+	// Max; the row must still reach Assess and freeze.
+	neg, err := ParseTable("IPv4 LPM 16384 16890 -506 -3.09\n")
+	if err != nil || len(neg.Rows) != 1 || neg.Rows[0].Used != 16890 {
+		t.Fatalf("negative free = %+v, %v", neg, err)
+	}
+	if a := Assess(neg, Options{}); !slices.Equal(codes(a), []string{CodeUsedAboveMax}) {
+		t.Errorf("negative free findings = %v", codes(a))
+	}
 	lp := table(t, "summary-lpm-profile.txt")
 	if lp.Profile != "lpm-profile" || len(lp.Rows) != 3 {
 		t.Errorf("lpm-profile table = %+v", lp)
@@ -89,6 +98,9 @@ func TestParseRejectsOutputThatIsNotAReading(t *testing.T) {
 		"error: syntax error, expecting <command>\n",
 		"Type Max Used Free % free\n------\n",
 		"IPv4 LPM sixteen 10 16374 99.94\n",
+		// One good row does not excuse an LPM or host row that cannot be read.
+		"IPv4 Host 147456 10 147446 99.99\nIPv4 LPM 16384 abc 16374 99.94\n",
+		"IPv4 LPM 16384 -5 16389 100.03\n",
 	} {
 		if tb, err := ParseTable(text); err == nil {
 			t.Errorf("ParseTable(%q) = %+v", text, tb)
