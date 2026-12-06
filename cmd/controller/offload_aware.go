@@ -12,6 +12,7 @@ import (
 	"github.com/GrandArcher/Packeteer/internal/config"
 	"github.com/GrandArcher/Packeteer/internal/offload"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/asr9k"
+	_ "github.com/GrandArcher/Packeteer/internal/offload/junosqfx"
 	"github.com/GrandArcher/Packeteer/internal/offload/mikrotik"
 	"github.com/GrandArcher/Packeteer/internal/pluginhost"
 	"github.com/GrandArcher/Packeteer/internal/plugins/routercheck/routeros"

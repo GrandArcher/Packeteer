@@ -23,6 +23,8 @@ How to read a row:
 | LAB | Readings of a CCR2216 on RouterOS 7.25.2 (#736, #772, #773) | owner bench, not CI; repeatable with `lab/checkl3hw` on a switch-chip router |
 | CISCO-CEF | [Cisco IOS XR IP Addresses and Services Command Reference for ASR 9000, Cisco Express Forwarding commands](https://www.cisco.com/c/en/us/td/docs/routers/asr9000/software/ip-addresses/command/reference/b-ip-addresses-cr-asr9000/b-ipaddr-cr-asr9k_chapter_011.html) | 2026-12-04, page updated 2026-03-02; the sample output of `show cef ipv4 resource detail`, no state definitions |
 | CISCO-TN | [Cisco TechNote 116999: Internet Routing Table Growth Causes %ROUTING-FIB-4-RSRC_LOW on Trident-Based Line Cards](https://www.cisco.com/c/en/us/support/docs/routers/asr-9000-series-aggregation-services-routers/116999-problem-line-card-00.html) | 2026-12-04, published 2014-01-06 (old releases) |
+| JUNOS-PFE | [Juniper show pfe route](https://www.juniper.net/documentation/us/en/software/junos/traffic-mgmt-nfx/topics/ref/command/show-pfe-route.html) | 2026-12-05: the `summary hw` field list (Type, Max, Used, Free, % free); the page's sample output could not be copied, so the fixture layout is **unverified** |
+| JUNOS-UFT | [Juniper Unified Forwarding Table for QFX Series](https://www.juniper.net/documentation/en_US/junos/topics/topic-map/unified-forwarding-table-D15-qfx-series.html) | 2026-12-05: profile names, table sizes, and the caution that a profile change restarts the PFE |
 | NOTES | The project's scoping and field notes | not public, **unverified** |
 
 A community report is a single person's account on a public forum. It is cited as a hint and is **unverified** until the lab reproduces it.
@@ -51,7 +53,7 @@ A community report is a single person's account on a public forum. It is cited a
 | G18 | Advertise before install: a BGP speaker can advertise a route to its peers before the route is in the forwarding table. FRR has an opt-in `bgp suppress-fib-pending` that waits for the FIB, and it does not withdraw a route later deleted from the dataplane. | FRR-BGP | docs only: Packeteer neither changes this nor waits for hardware before an announcement, and the dry run announces nothing. |
 | G19 | Install confirmation is asynchronous: FRR zebra's kernel ACK says nothing about the offload state, and offload notification arrives later. | FRR-ZEBRA (`--asic-offload`) | handled: a reading is trusted only after the profile's timing (15 s for `mikrotik-l3hw-lpm`). |
 | G20 | A flow cache is flushed on every FIB change: EdgeRouter offload clears its flows when the routing table changes, with a switch to disable the flush (as summarized by a search result). | UISP-ER: **unverified** | not built: no EdgeRouter profile; the swap-rate cap exists for this class of platform. |
-| G21 | Usage displays can be wrong: a Juniper QFX5200 showed a used count above its maximum. | NOTES: **unverified** | handled: used above cap is an insane reading and freezes. |
+| G21 | Usage displays can be wrong: a Juniper QFX5200 showed a used count above its maximum. | NOTES: **unverified** | handled: used above cap is an insane reading and freezes; `junos-qfx` does the same at `report` (J3). |
 | G22 | A software version can change offload behavior: on RouterOS 7.11.2 IPv6 routes ignored `suppress-hw-offload`, which the poster says 7.12rc1 fixed. | MT-F1 (community report): **unverified** | docs only: the version rules of M30 to M32 do not cover 7.11.x. |
 | G23 | A reader that is unavailable gives unknown, never zero: a missing reading freezes and never sheds. | Design (#732, #733) | handled: the budget freezes on a missing, stale or insane reading. |
 | G24 | L2 topology decides L3 offload: one hardware bridge, VLAN placement, bonding mode, per-port settings. | MT-L3HW ("Layer 2 Dependency") | handled: see M10, M11, M14 and M19. |
@@ -95,6 +97,18 @@ A community report is a single person's account on a public forum. It is cited a
 | A3 | A Trident card's scale profile (`hw-module profile scale`: `default`, `l3`, `l3xl`) takes effect only after the line card reloads. | CISCO-TN | handled: with `ScaleProfile` set to `l3` or `l3xl`, a card that still reports the default maximum warns `scale_profile_mismatch`. The profile never configures it. |
 | A4 | `show cef platform resource location` can take up to 15 minutes on 4.3.2 and later; the `summary` form is the one for those releases. | CISCO-TN | handled: only the `summary` form is read. |
 | A5 | Everything else about ASR 9000 offload: Typhoon thresholds, the state names, behavior of other IOS XR releases, `show cef platform oor`. | none: not opened | not built: not read, so not claimed. |
+
+## Juniper QFX and EX4600 cases (J)
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| J1 | The UFT profile splits one table into MAC, host and LPM space, so the same switch holds different route counts under different profiles (for example 16K IPv4 LPM under `l3-profile`, more under `lpm-profile`). | JUNOS-UFT | handled: the reader reads Max and Used from the router, never a model table. |
+| J2 | Committing a UFT profile change restarts the PFE and every data interface goes down and back up; on a Virtual Chassis the change waits for the next reboot. | JUNOS-UFT | handled at `report`: with `UFTProfile` set, an active profile that differs warns `uft_profile_change`. The profile never configures it. |
+| J3 | A QFX5200 has shown Used above Max (G21, KB94266 as cited by the project, not opened). | NOTES: **unverified** | handled at `report`: any LPM or host row with used above max freezes (`used_above_max`). |
+| J4 | LPM or host table at or above 80%: the owner proposed this line; a route is not installed once LPM is full (Juniper KB, not opened). | NOTES: **unverified** | handled at `report`: freezes (`table_full`). The 80% is untested on hardware. |
+| J5 | An FPC crashed on large-scale next-hop changes (PR 1854995, KB94708, cited by the project, not opened). Fixed releases are not known. | NOTES: **unverified** | declared on the profile as a known-bad entry with a proposed cap of 6 swaps per minute; nothing plans at `report`, so nothing is capped yet. |
+| J6 | Default policy and miss behavior: LPM follows the covering route (in hardware) and, without a cover, a packet drops. | inferred, **unverified** | declared as `in_hw` and `drop`; stops at `report`. |
+| J7 | Everything else: Virtual Chassis, `num-65-127-prefix` and `prefix-65-127-disable` variants, ECMP and next-hop tables, other Junos platforms. | none: not built | not read, so not claimed. IPv6 LPM rows (up to /64 and above) are summed into one reading. |
 
 ## Adding a case
 
