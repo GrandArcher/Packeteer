@@ -60,7 +60,7 @@ func DX3000Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 		Miss:       offload.CPUPunt,
 		Dimensions: []offload.Dimension{offload.FIBv4, offload.FIBv6, offload.NextHops},
 		Cost:       offload.Cost{EntriesV4: 1, EntriesV6: 1},
-		Reader:     dxReader{src: src},
+		Reader:     dxReader{src: src, reading: dxReading},
 		Selection:  offload.CommunitySnippet,
 		Thresholds: dxThresholds,
 		PreChecks:  append(slices.Clone(preChecks), CheckMACRange),
@@ -72,8 +72,11 @@ func DX3000Profile(src func() (Snapshot, bool)) (offload.Profile, error) {
 	return p, p.Validate()
 }
 
+// dxReader reads the dimensions of a report-level profile from the latest
+// snapshot with that profile's reading function.
 type dxReader struct {
-	src func() (Snapshot, bool)
+	src     func() (Snapshot, bool)
+	reading func(routeros.L3HW, offload.Dimension) offload.Reading
 }
 
 // Read gives the dimensions of the profile. A dimension the snapshot does
@@ -86,7 +89,7 @@ func (r dxReader) Read(_ context.Context, d offload.Dimension) (offload.Reading,
 	if !ok {
 		return offload.Reading{}, nil
 	}
-	return dxReading(s.L3HW, d), nil
+	return r.reading(s.L3HW, d), nil
 }
 
 // dxReading is one dimension of a reading. Hosts share the IPv4 table with
@@ -137,7 +140,7 @@ func AssessDX3000(l routeros.L3HW) Assessment {
 		dim  offload.Dimension
 		name string
 	}{{offload.FIBv4, "IPv4 routes and hosts"}, {offload.FIBv6, "IPv6 routes"}, {offload.NextHops, "next hops"}} {
-		a.fill(d.dim, d.name, dxReading(l, d.dim))
+		a.fill(dxThresholds, d.dim, d.name, dxReading(l, d.dim))
 	}
 	return a
 }
@@ -178,14 +181,14 @@ func (a *Assessment) ecmp(e *routeros.ECMP) {
 	}
 }
 
-// fill warns when a dimension has only its reserve left and freezes when it
-// is full: a full table keeps only the longer prefixes in hardware.
-func (a *Assessment) fill(dim offload.Dimension, name string, r offload.Reading) {
+// fill warns when a dimension reaches th.Warn of its total and freezes when
+// it is full: a full table keeps only the longer prefixes in hardware.
+func (a *Assessment) fill(th offload.Thresholds, dim offload.Dimension, name string, r offload.Reading) {
 	switch {
 	case !r.Known:
-	case float64(r.Used) >= dxThresholds.Full*float64(r.Total):
+	case float64(r.Used) >= th.Full*float64(r.Total):
 		a.add(CodeTableFull, Freeze, offload.FreezePreCheck, dim, "%s: %d of %d", name, r.Used, r.Total)
-	case float64(r.Used) >= dxThresholds.Warn*float64(r.Total):
+	case float64(r.Used) >= th.Warn*float64(r.Total):
 		a.add(CodeTableWarn, Warn, "", "", "%s: %d of %d", name, r.Used, r.Total)
 	}
 }

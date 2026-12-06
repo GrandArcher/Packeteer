@@ -961,7 +961,7 @@ Keys of a `routers` row:
 |---|---|---|
 | `neighbor` | none | A `bgp.neighbors` address. Listed once. |
 | `profile` | none | Required. The ID of an [`internal/offload`](../internal/offload) profile; its `MaxRun` is the highest run level the router may reach. `none` (software forwarding, stops at `report`) and `refuse` (unverified platform) cannot run, so an enabled block is refused for them. `mikrotik-l3hw-lpm` (CCR2216, CCR2116) runs at `dry_run`. `cisco-asr9k` (ASR 9000) and `ubiquiti-edgerouter` (EdgeRouter flow cache) stop at `report`, so `-check` refuses them with `run: dry_run` or `enforce`. |
-| `reader` | `static` | `static`, `routeros`, or `snmp`. Only `routeros` reads a router today, and `mikrotik-l3hw-lpm` needs it. `mikrotik-l3hw-dx3000` stops at `report`, so `-check` refuses any `run` for it. |
+| `reader` | `static` | `static`, `routeros`, or `snmp`. Only `routeros` reads a router today, and `mikrotik-l3hw-lpm` needs it. `mikrotik-l3hw-dx3000` and `mikrotik-l3hw-dx7335` stop at `report`, so `-check` refuses any `run` for them. |
 | `capacity` | none | The router's hardware route capacity, 1 to 100000000. Required with `reader: static`; the `routeros` reader reads it from the router and `0` is allowed. |
 | `reserve_pct` | `10` | Share of `capacity` kept free. 1 to 50; 0 is the default. |
 | `offload_community` | none | Optional standard or large community that marks a route for offload. It must differ from `packeteer_community`. With the block enabled, `packeteer -snippet mikrotik` adds the `suppress-hw-offload` rules keyed on it ([mikrotik.md](mikrotik.md#hardware-offload-selection-snippet)); the community never leaves the router. |

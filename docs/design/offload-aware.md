@@ -37,7 +37,7 @@ Some routers forward from a small hardware table and send everything else throug
 | `Thresholds` | The fractions at which a dimension is "filling up" and "full". |
 | `PreChecks`, `Flow`, `Timing`, `KnownBad` | Configuration that makes offload unreliable, whether per-prefix flow data is needed, how long a change takes to install or age out, and software versions with a documented defect. |
 
-`mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware up to `dry_run`. `cisco-asr9k` (`internal/offload/asr9k`) fills it at `report`: a read-only reader and an assessment, no planning. `mikrotik-l3hw-dx3000` (`internal/offload/mikrotik`) is at `report` too, with nothing reading a router yet.
+`mikrotik-l3hw-lpm` (`internal/offload/mikrotik`) fills the interface for real hardware up to `dry_run`. `cisco-asr9k` (`internal/offload/asr9k`) fills it at `report`: a read-only reader and an assessment, no planning. `mikrotik-l3hw-dx3000` and `mikrotik-l3hw-dx7335` (`internal/offload/mikrotik`) are at `report` too, with nothing reading a router yet.
 
 ## Default-out and default-in rules
 
@@ -59,6 +59,7 @@ Under either rule Packeteer only recommends today. It never edits a default's di
 | `ubiquiti-edgerouter` | Ubiquiti EdgeRouter (offload flow cache) | partial | `report` | not applicable | `flow_cache` | `observe_flags` |
 | `mikrotik-l3hw-lpm` | MikroTik CCR2216, CCR2116 and the CRS models on the same chips (98DX8xxx, 98DX4xxx, 98DX325x, 98CX8410, among them the 98DX8525 of the CCR2216 and the 98DX8216 of the CRS317) | partial | `dry_run` | out of hardware | `cpu_punt` | `community_snippet` |
 | `mikrotik-l3hw-dx3000` | MikroTik CRS304, 305, 310, 318, 320, 326-24G, 328 and 418 (98DX3236, 98DX226S, 98DX224S, 98DX2528) | partial | `report` | out of hardware | `cpu_punt` (assumed) | `community_snippet` |
+| `mikrotik-l3hw-dx7335` | MikroTik CRS812 and CRS804 (98DX7335) | partial | `report` | out of hardware | `cpu_punt` (assumed) | `community_snippet` |
 
 The chip list for the MikroTik row is the manual's L3HW device table ([MT-L3HW](offload-edge-cases.md#sources)). Platforms in the `refuse` row have no profile because no one has run them in the lab; a new profile needs a reader, fixtures that trigger each pre-check, and a source for every number (see [offload-edge-cases.md](offload-edge-cases.md)).
 
