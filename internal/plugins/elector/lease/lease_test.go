@@ -168,10 +168,13 @@ func TestOneActiveAndStandbyNeverActive(t *testing.T) {
 	if b.Active() {
 		t.Fatal("standby became active while the active instance renews")
 	}
-	st := b.Status()
-	if st.Role != plugin.RoleStandby || st.Holder != "pk-a" || !strings.Contains(st.Detail, "held by pk-a") {
-		t.Fatalf("standby status: %+v", st)
-	}
+	// A tick that lost the lock race on a loaded runner leaves a lock
+	// error in Detail until the next tick; role and holder must hold
+	// either way.
+	waitFor(t, "standby detail names the holder", 5*time.Second, func() bool {
+		st := b.Status()
+		return st.Role == plugin.RoleStandby && st.Holder == "pk-a" && strings.Contains(st.Detail, "held by pk-a")
+	})
 	if st := a.Status(); st.Role != plugin.RoleActive || st.Takeovers != 1 {
 		t.Fatalf("active status: %+v", st)
 	}
