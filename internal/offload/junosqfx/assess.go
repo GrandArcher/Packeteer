@@ -13,12 +13,15 @@ const (
 	// the PFE and every data interface goes down and back up.
 	CheckUFTProfile = "uft_profile_change"
 	// CodeUsedAboveMax freezes: a table reports more entries used than its
-	// maximum. A display bug of this kind is documented on the QFX5200
-	// (KB94266), so no reading of the output is trusted.
+	// maximum. A display bug of this kind was reported on the QFX5200
+	// (KB94266, cited and unverified), so no reading of the output is trusted.
 	CodeUsedAboveMax = "used_above_max"
 	// CodeTableFull freezes: an LPM or host table is at or above the freeze
 	// fraction of its maximum.
 	CodeTableFull = "table_full"
+	// CodeNoLPM freezes: the output has no IPv4 LPM row, so the table that
+	// decides whether a route installs was not read.
+	CodeNoLPM = "lpm_missing"
 )
 
 // Finding is one thing Assess found.
@@ -52,6 +55,9 @@ func (a *Assessment) freeze(code string, reason offload.FreezeReason, dim offloa
 // host rows are judged; multicast rows are not in scope.
 func Assess(t Table, opts Options) Assessment {
 	var a Assessment
+	if _, _, ok := t.sum(kindIPv4LPM); !ok {
+		a.freeze(CodeNoLPM, offload.FreezeMissing, offload.FIBv4, "no IPv4 LPM row in the output")
+	}
 	for _, r := range t.Rows {
 		k := r.kind()
 		if k == kindOther {

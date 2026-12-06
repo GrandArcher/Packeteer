@@ -101,6 +101,10 @@ func TestParseRejectsOutputThatIsNotAReading(t *testing.T) {
 		// One good row does not excuse an LPM or host row that cannot be read.
 		"IPv4 Host 147456 10 147446 99.99\nIPv4 LPM 16384 abc 16374 99.94\n",
 		"IPv4 LPM 16384 -5 16389 100.03\n",
+		// A truncated LPM or host row is an error, not a skipped row.
+		"IPv4 Host 147456 10 147446 99.99\nIPv4 LPM 16384 9123 7261\n",
+		"IPv4 LPM 16384 15000\n",
+		"IPv6 Host 106496 310\nIPv4 LPM 16384 5 16379 99.97\n",
 	} {
 		if tb, err := ParseTable(text); err == nil {
 			t.Errorf("ParseTable(%q) = %+v", text, tb)
@@ -127,6 +131,8 @@ func TestAssess(t *testing.T) {
 			[]offload.Freeze{{Reason: offload.FreezePreCheck}}},
 		{"ipv6 lpm full", "summary-v6-full.txt", Options{}, []string{CodeTableFull},
 			[]offload.Freeze{{Reason: offload.FreezePreCheck, Dimension: offload.FIBv6}}},
+		{"no ipv4 lpm row", "summary-no-lpm.txt", Options{}, []string{CodeNoLPM},
+			[]offload.Freeze{{Reason: offload.FreezeMissing, Dimension: offload.FIBv4}}},
 		{"used above max", "summary-used-above-max.txt", Options{}, []string{CodeUsedAboveMax},
 			[]offload.Freeze{{Reason: offload.FreezeInsane, Dimension: offload.FIBv4}}},
 	} {

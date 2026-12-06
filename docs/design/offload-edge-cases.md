@@ -108,7 +108,7 @@ A community report is a single person's account on a public forum. It is cited a
 | J4 | LPM or host table at or above 80%: the owner proposed this line; a route is not installed once LPM is full (Juniper KB, not opened). | NOTES: **unverified** | handled at `report`: freezes (`table_full`). The 80% is untested on hardware. |
 | J5 | An FPC crashed on large-scale next-hop changes (PR 1854995, KB94708, cited by the project, not opened). Fixed releases are not known. | NOTES: **unverified** | declared on the profile as a known-bad entry with a proposed cap of 6 swaps per minute; nothing plans at `report`, so nothing is capped yet. |
 | J6 | Default policy and miss behavior: LPM follows the covering route (in hardware) and, without a cover, a packet drops. | inferred, **unverified** | declared as `in_hw` and `drop`; stops at `report`. |
-| J7 | Everything else: Virtual Chassis, `num-65-127-prefix` and `prefix-65-127-disable` variants, ECMP and next-hop tables, other Junos platforms. | none: not built | not read, so not claimed. IPv6 LPM rows (up to /64 and above) are summed into one reading. The host rows are judged by the assessment only: the reader reads the LPM dimensions. |
+| J7 | Everything else: Virtual Chassis, `num-65-127-prefix` and `prefix-65-127-disable` variants, ECMP and next-hop tables, other Junos platforms. | none: not built | not read, so not claimed. IPv6 LPM rows (up to /64 and above) are summed into one reading. The host rows are judged by the assessment only: the reader reads the LPM dimensions. Output with no IPv4 LPM row freezes (`lpm_missing`), and an LPM or host row that does not parse is an error. |
 
 ## Adding a case
 

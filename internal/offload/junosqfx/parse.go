@@ -44,6 +44,9 @@ func ParseTable(text string) (Table, error) {
 			continue
 		}
 		f := strings.Fields(line)
+		if isTableLine(line) && len(f) < 5 {
+			return Table{}, fmt.Errorf("junosqfx: row %q is not Max Used Free %% free numbers", line)
+		}
 		if len(f) < 5 {
 			continue
 		}
@@ -54,7 +57,7 @@ func ParseTable(text string) (Table, error) {
 		_, err3 := strconv.ParseInt(f[n-2], 10, 64)
 		_, err4 := strconv.ParseFloat(f[n-1], 64)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
-			if row.kind() != kindOther {
+			if isTableLine(line) {
 				return Table{}, fmt.Errorf("junosqfx: row %q is not Max Used Free %% free numbers", line)
 			}
 			continue
@@ -66,6 +69,14 @@ func ParseTable(text string) (Table, error) {
 		return Table{}, errors.New("junosqfx: no Type Max Used Free rows in the output")
 	}
 	return t, nil
+}
+
+// isTableLine is true for a line that names an LPM or host table, whatever
+// follows, so a truncated row is an error and never a silent skip.
+func isTableLine(line string) bool {
+	l := strings.ToLower(line)
+	return strings.HasPrefix(l, "ipv4 lpm") || strings.HasPrefix(l, "ipv6 lpm") ||
+		strings.HasPrefix(l, "ipv4 host") || strings.HasPrefix(l, "ipv6 host")
 }
 
 // kind is which table a row belongs to.
