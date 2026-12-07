@@ -1,0 +1,7 @@
+{
+  "tables": [
+    {"table": "Routing", "feature": "IPv4 Routes", "chip": "Jericho0", "used": 41000, "usedPercent": 20, "free": 159000, "committed": 0, "maxLimit": 200000, "highWatermark": 41500},
+    {"table": "Routing", "feature": "IPv4 Routes", "chip": "Jericho1", "used": 150000, "usedPercent": 75, "free": 50000, "committed": 0, "maxLimit": 200000, "highWatermark": 150000},
+    {"table": "Routing", "feature": "IPv6 Routes", "chip": "Jericho0", "used": 12000, "usedPercent": 6, "free": 188000, "committed": 0, "maxLimit": 200000, "highWatermark": 12100}
+  ]
+}

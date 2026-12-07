@@ -1,0 +1,6 @@
+{
+  "tables": [
+    {"table": "Routing", "feature": "IPv4 Routes", "chip": "Trident0", "used": 110000, "usedPercent": 85, "free": 20000, "committed": 0, "maxLimit": 130000, "highWatermark": 110000},
+    {"table": "Routing", "feature": "IPv6 Routes", "chip": "Trident0", "used": 1000, "usedPercent": 1, "free": 99000, "committed": 0, "maxLimit": 100000, "highWatermark": 1000}
+  ]
+}
