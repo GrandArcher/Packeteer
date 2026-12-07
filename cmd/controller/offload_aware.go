@@ -15,6 +15,7 @@ import (
 	_ "github.com/GrandArcher/Packeteer/internal/offload/junosmx"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/junosqfx"
 	"github.com/GrandArcher/Packeteer/internal/offload/mikrotik"
+	_ "github.com/GrandArcher/Packeteer/internal/offload/ncs5500"
 	"github.com/GrandArcher/Packeteer/internal/pluginhost"
 	"github.com/GrandArcher/Packeteer/internal/plugins/routercheck/routeros"
 	"github.com/GrandArcher/Packeteer/internal/policy"

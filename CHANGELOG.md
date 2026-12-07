@@ -6,6 +6,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ### Added
 
+- `internal/offload/ncs5500`: `cisco-ncs5500` profile (NCS 5500, NCS 540) parses `show controllers npu resources all`, freezes at Yellow (80%) and Red (95%), warns on ECMP OOR, internet-optimized reload and lossy NetFlow, stops at `report` (#749).
 - `internal/offload/junosmx`: `junos-mx` (watermark freeze from `show system resource-monitor fpc`) and `junos-ptx` (are Packeteer routes in the FIB) profiles, stop at `report` (#748).
 - `internal/offload/junosqfx`: `junos-qfx` profile (QFX5100/5200/5120, EX4600) parses `show pfe route summary hw`, freezes at 80% and on used above max, stops at `report` (#747).
 - `internal/offload`: default-in core (required set R, fit test, refuse rule, covered / needs-slot / withheld fix states); no profile uses it yet, announces nothing (#744).

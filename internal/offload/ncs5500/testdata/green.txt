@@ -1,0 +1,87 @@
+RP/0/RP0/CPU0:ncs5500# show controllers npu resources all location 0/RP0/CPU0
+Mon Dec  7 10:25:11.469 UTC
+HW Resource Information
+    Name                            : lem
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 786432
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : LEM
+
+Current Usage
+    Total In-Use                    : 120 (0 %)
+    iproute                         : 120 (0 %)
+    ip6route                        : 0 (0 %)
+
+HW Resource Information
+    Name                            : lpm
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 200000
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : LPM
+
+Current Usage
+    Total In-Use                    : 41000 (20 %)
+    iproute                         : 41000 (20 %)
+    ip6route                        : 0 (0 %)
+
+HW Resource Information
+    Name                            : fec
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 126976
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : FEC
+
+Current Usage
+    Total In-Use                    : 900 (0 %)
+    iproute                         : 900 (0 %)
+    ip6route                        : 0 (0 %)
+
+HW Resource Information
+    Name                            : ecmp_fec
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 4096
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : ECMP_FEC
+
+Current Usage
+    Total In-Use                    : 10 (0 %)
+    iproute                         : 10 (0 %)
+    ip6route                        : 0 (0 %)
+
+HW Resource Information
+    Name                            : encap
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 200000
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : ENCAP
+
+Current Usage
+    Total In-Use                    : 3000 (1 %)
+    iproute                         : 3000 (1 %)
+    ip6route                        : 0 (0 %)
+
