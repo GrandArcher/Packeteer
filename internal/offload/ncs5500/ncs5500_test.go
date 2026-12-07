@@ -121,6 +121,7 @@ func TestAssess(t *testing.T) {
 		{"ecmp fec red", "ecmp-red.txt", Options{}, []string{CheckECMPFirstPath, CodeRed}, preCheck},
 		{"internet-optimized planned", "green.txt", Options{InternetOptimized: true}, []string{CheckInternetOptimized}, nil},
 		{"netflow is the volume source", "green.txt", Options{NetFlowVolume: true}, []string{CheckNetFlowLossy}, nil},
+		{"no lpm resource", "no-lpm.txt", Options{}, []string{CodeNoLPM}, []offload.Freeze{{Reason: offload.FreezeMissing}}},
 		{"the busier NPU is below Yellow", "two-npus.txt", Options{}, nil, nil},
 	} {
 		a := Assess(resources(t, tc.fixture), tc.opts)

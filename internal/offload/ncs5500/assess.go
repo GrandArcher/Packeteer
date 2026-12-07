@@ -23,6 +23,9 @@ const (
 	// CodeUnreadable freezes: an OOR state that is not Green, Yellow or Red,
 	// or a resource with a zero maximum. An unknown state is never healthy.
 	CodeUnreadable = "oor_unreadable"
+	// CodeNoLPM freezes: the output has no lpm resource, so the table that
+	// decides whether a route installs was not read.
+	CodeNoLPM = "lpm_missing"
 	// CodeUsedAboveMax freezes: a resource reports more in use than its
 	// maximum, so no reading of the output is trusted.
 	CodeUsedAboveMax = "used_above_max"
@@ -71,6 +74,9 @@ func (a *Assessment) warn(code, format string, args ...any) {
 // whichever is worse.
 func Assess(r Resources, opts Options) Assessment {
 	var a Assessment
+	if _, ok := r.worst(lpm); !ok {
+		a.freeze(CodeNoLPM, offload.FreezeMissing, "no %s resource in the output", lpm)
+	}
 	for _, b := range r.Blocks {
 		where := fmt.Sprintf("%s NPU-%d", b.Name, b.NPU)
 		level := 0

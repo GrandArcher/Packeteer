@@ -81,8 +81,8 @@ OOR Summary
         Bank Info                   : ECMP_FEC
 
 Current Usage
-    Total In-Use                    : 4000 (0 %)
-    iproute                         : 4000 (0 %)
+    Total In-Use                    : 4000 (98 %)
+    iproute                         : 4000 (98 %)
     ip6route                        : 0 (0 %)
 
 HW Resource Information

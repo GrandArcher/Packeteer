@@ -41,7 +41,8 @@ var (
 // Entries, OOR State) and a Current Usage block whose first line is Total
 // In-Use. A block that lacks its maximum, state or total, or whose number does
 // not parse, is an error: a skipped block could hide a table that is full.
-// A resource Name with no NPU block after it, as in cut-off output, is an error too. Output with no block is an error, never an empty reading.
+// A resource Name with no NPU block after it, as in cut-off output, is an
+// error too. Output with no block is an error, never an empty reading.
 func ParseResources(text string) (Resources, error) {
 	var r Resources
 	var name string
