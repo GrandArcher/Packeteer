@@ -144,7 +144,7 @@ func TestAssess(t *testing.T) {
 			[]string{CodeTableFull}, []offload.Freeze{{Reason: offload.FreezePreCheck, Dimension: offload.FIBv4}}},
 		{"ipv6 full", "capacity-v6-full.json", "summary-ok.json", calm,
 			[]string{CodeTableFull}, []offload.Freeze{{Reason: offload.FreezePreCheck, Dimension: offload.FIBv6}}},
-		{"one chip full", "capacity-two-chips.json", "summary-ok.json", calm, nil, nil},
+		{"busiest chip below 80 percent", "capacity-two-chips.json", "summary-ok.json", calm, nil, nil},
 		{"used above max", "capacity-used-above-max.json", "summary-ok.json", calm,
 			[]string{CodeUsedAboveMax}, []offload.Freeze{{Reason: offload.FreezeInsane, Dimension: offload.FIBv4}}},
 		{"zero max", "capacity-zero-max.json", "summary-ok.json", calm,
