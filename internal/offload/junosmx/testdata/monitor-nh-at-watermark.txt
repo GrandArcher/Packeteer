@@ -1,0 +1,9 @@
+user@router> show system resource-monitor fpc
+
+                Free Heap Memory Watermark : 20
+                Free NH Memory Watermark   : 20
+                Free FW Memory Watermark   : 20
+                * - watermark reached
+
+Slot #   PFE #    Heap % free   Encap mem % free   NH mem % free   Filter / FW mem % free
+1        0        65            NA                 20              80

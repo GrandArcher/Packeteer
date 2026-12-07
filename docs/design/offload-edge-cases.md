@@ -25,6 +25,7 @@ How to read a row:
 | CISCO-TN | [Cisco TechNote 116999: Internet Routing Table Growth Causes %ROUTING-FIB-4-RSRC_LOW on Trident-Based Line Cards](https://www.cisco.com/c/en/us/support/docs/routers/asr-9000-series-aggregation-services-routers/116999-problem-line-card-00.html) | 2026-12-04, published 2014-01-06 (old releases) |
 | JUNOS-PFE | [Juniper show pfe route](https://www.juniper.net/documentation/us/en/software/junos/traffic-mgmt-nfx/topics/ref/command/show-pfe-route.html) | 2026-12-05: the `summary hw` field list (Type, Max, Used, Free, % free); the page's sample output could not be copied, so the fixture layout is **unverified** |
 | JUNOS-UFT | [Juniper Unified Forwarding Table for QFX Series](https://www.juniper.net/documentation/en_US/junos/topics/topic-map/unified-forwarding-table-D15-qfx-series.html) | 2026-12-05: profile names, table sizes, and the caution that a profile change restarts the PFE |
+| JUNOS-RM | [Juniper show system resource-monitor](https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/show-system-resource-monitor.html) | 2026-12-06: the field list (three watermarks, Slot #, PFE #, Heap, Encap, NH and Filter / FW % free, the asterisk for a reached watermark), introduced in Junos 15.1; the page's sample blocks could not be copied, so the fixture layout is **unverified** |
 | NOTES | The project's scoping and field notes | not public, **unverified** |
 
 A community report is a single person's account on a public forum. It is cited as a hint and is **unverified** until the lab reproduces it.
@@ -113,3 +114,14 @@ A community report is a single person's account on a public forum. It is cited a
 ## Adding a case
 
 Give it the next free ID, a source link or the word **unverified**, and its handling. A number without a link is a defect.
+
+## Juniper MX and PTX cases (X)
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| X1 | MX has no fixed route maximum, only memory regions per PFE with operator-set free-memory watermarks. | JUNOS-RM | handled at `report`: `junos-mx` declares no dimension and no reader; it reads the watermarks and the heap, next-hop and filter free percentages from the router, and a free percentage at or below its watermark, or marked with the asterisk, freezes (`memory_watermark`). Encap memory has no watermark and is not judged. The freeze point is the router's watermark and is untested on hardware. |
+| X2 | New installs on MX fail on memory exhaustion. | NOTES (field reports): **unverified**, not found in Juniper docs | declared only as `miss: unknown`; nothing is withheld or shed at `report`. |
+| X3 | An NA region, a missing watermark line, or a number above 100 is not a reading. | Design (G23) | handled at `report`: freezes (`memory_unreadable`, `watermark_missing`, `percent_above_100`). A row that does not parse is an error, never skipped. |
+| X4 | PTX does not install BGP routes in the FIB by default (`no-install-to-fib` default policy), so a route Packeteer originates can be absent from hardware (G19). | NOTES: **unverified**, no Juniper page opened | handled at `report`: the `junos-ptx` pre-check asks `show route forwarding-table destination PREFIX` for each Packeteer route; a prefix with no row of its own (a covering route does not count) freezes (`routes_not_installed`). A failed read or output that is not a forwarding table is an error, never "installed". |
+| X5 | PTX capacity dimensions and a reader. | none | not built: unverified, so `junos-ptx` has no dimension and no reader. |
+| X6 | Default policy for both: in hardware, inferred; miss behavior is unknown rather than guessed. | inferred, **unverified** | declared as `in_hw` and `unknown`; both stop at `report`. |

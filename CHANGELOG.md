@@ -6,6 +6,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ### Added
 
+- `internal/offload/junosmx`: `junos-mx` (watermark freeze from `show system resource-monitor fpc`) and `junos-ptx` (are Packeteer routes in the FIB) profiles, stop at `report` (#748).
 - `internal/offload/junosqfx`: `junos-qfx` profile (QFX5100/5200/5120, EX4600) parses `show pfe route summary hw`, freezes at 80% and on used above max, stops at `report` (#747).
 - `internal/offload`: default-in core (required set R, fit test, refuse rule, covered / needs-slot / withheld fix states); no profile uses it yet, announces nothing (#744).
 - `internal/offload/asr9k`: `cisco-asr9k` profile parses `show cef resource` and the CEF leaf table, freezes on non-GREEN, stops at `report`; `-check` refuses it enabled, nothing polls yet (#750).
