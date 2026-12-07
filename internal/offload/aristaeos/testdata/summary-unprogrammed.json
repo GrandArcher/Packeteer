@@ -1,0 +1,6 @@
+{
+  "vrfs": {
+    "default": {"totalRoutes": 41000, "unprogrammedRoutes": 3},
+    "mgmt": {"totalRoutes": 2, "unprogrammedRoutes": 0}
+  }
+}
