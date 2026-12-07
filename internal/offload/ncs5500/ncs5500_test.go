@@ -16,7 +16,7 @@ import (
 // The fixtures follow the layout of `show controllers npu resources all`
 // (resource Name, then per NPU an OOR Summary and a Current Usage block). No
 // Cisco page could be opened to copy a sample, so the layout is reconstructed
-// and unverified, and the sizes and counts are lab values.
+// and unverified (so are the resource names etcam and eedb), and the sizes and counts are lab values.
 func fixture(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", name))
@@ -60,9 +60,10 @@ func TestParseResourcesGivesEveryDimension(t *testing.T) {
 	want := []Block{
 		{Name: "lem", NPU: 0, Max: 786432, Used: 120, State: "GREEN"},
 		{Name: "lpm", NPU: 0, Max: 200000, Used: 41000, State: "GREEN"},
+		{Name: "etcam", NPU: 0, Max: 2097152, Used: 0, State: "GREEN"},
 		{Name: "fec", NPU: 0, Max: 126976, Used: 900, State: "GREEN"},
 		{Name: "ecmp_fec", NPU: 0, Max: 4096, Used: 10, State: "GREEN"},
-		{Name: "encap", NPU: 0, Max: 200000, Used: 3000, State: "GREEN"},
+		{Name: "eedb", NPU: 0, Max: 200000, Used: 3000, State: "GREEN"},
 	}
 	if !slices.Equal(r.Blocks, want) {
 		t.Errorf("blocks = %+v, want %+v", r.Blocks, want)
@@ -84,6 +85,10 @@ func TestParseRejectsOutputThatIsNotAReading(t *testing.T) {
 		head + "Estimated Max Entries : 200000\nOOR State : GREEN\n",
 		head + "Estimated Max Entries : many\nOOR State : GREEN\nTotal In-Use : 5 (0 %)\n",
 		head + "Estimated Max Entries : 200000\nOOR State : GREEN\nTotal In-Use : -5 (0 %)\n",
+		// Output cut off after a resource name has no block to judge.
+		"Name : lem\nNPU-0\nEstimated Max Entries : 5\nOOR State : GREEN\nTotal In-Use : 1 (0 %)\nName : lpm\n",
+		"Name : lpm\n",
+		"Name : lpm\nName : lem\nNPU-0\nEstimated Max Entries : 5\nOOR State : GREEN\nTotal In-Use : 1 (0 %)\n",
 		// One good block does not excuse a truncated one after it.
 		head + "Estimated Max Entries : 200000\nOOR State : GREEN\nTotal In-Use : 5 (0 %)\nNPU-1\nOOR State : RED\n",
 	} {
@@ -187,7 +192,10 @@ func TestReaderGivesLPMOfTheBusiestNPU(t *testing.T) {
 		}
 	}
 	f := &fakeRouter{text: fixture(t, "green.txt")}
-	p, _ := Profile(Options{}, f.run)
+	p, err := Profile(Options{}, f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if r, err := p.Reader.Read(ctx, offload.CPU); err != nil || r.Known || len(f.sent) != 0 {
 		t.Errorf("cpu = %+v, %v, sent %v", r, err, f.sent)
 	}

@@ -35,6 +35,23 @@ Current Usage
     ip6route                        : 0 (0 %)
 
 HW Resource Information
+    Name                            : etcam
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 2097152
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : ETCAM
+
+Current Usage
+    Total In-Use                    : 0 (0 %)
+    iproute                         : 0 (0 %)
+    ip6route                        : 0 (0 %)
+
+HW Resource Information
     Name                            : fec
     Asic Type                       : Jericho
 
@@ -69,7 +86,7 @@ Current Usage
     ip6route                        : 0 (0 %)
 
 HW Resource Information
-    Name                            : encap
+    Name                            : eedb
     Asic Type                       : Jericho
 
 NPU-0
@@ -78,7 +95,7 @@ OOR Summary
         Red Threshold               : 95
         Yellow Threshold            : 80
         OOR State                   : GREEN
-        Bank Info                   : ENCAP
+        Bank Info                   : EEDB
 
 Current Usage
     Total In-Use                    : 3000 (1 %)

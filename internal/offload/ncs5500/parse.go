@@ -41,11 +41,12 @@ var (
 // Entries, OOR State) and a Current Usage block whose first line is Total
 // In-Use. A block that lacks its maximum, state or total, or whose number does
 // not parse, is an error: a skipped block could hide a table that is full.
-// Output with no block is an error, never an empty reading.
+// A resource Name with no NPU block after it, as in cut-off output, is an error too. Output with no block is an error, never an empty reading.
 func ParseResources(text string) (Resources, error) {
 	var r Resources
 	var name string
 	var cur *Block
+	named := false // the current Name has produced an NPU block
 	var hasMax, hasState, hasUsed bool
 	finish := func() error {
 		if cur == nil {
@@ -69,7 +70,10 @@ func ParseResources(text string) (Resources, error) {
 			if err := finish(); err != nil {
 				return Resources{}, err
 			}
-			name = strings.ToLower(m[1])
+			if name != "" && !named {
+				return Resources{}, fmt.Errorf("ncs5500: resource %s has no NPU block", name)
+			}
+			name, named = strings.ToLower(m[1]), false
 			continue
 		}
 		if m := npuRe.FindStringSubmatch(line); m != nil {
@@ -80,7 +84,7 @@ func ParseResources(text string) (Resources, error) {
 				return Resources{}, fmt.Errorf("ncs5500: NPU-%s before any resource Name", m[1])
 			}
 			npu, _ := strconv.Atoi(m[1])
-			cur = &Block{Name: name, NPU: npu}
+			cur, named = &Block{Name: name, NPU: npu}, true
 			hasMax, hasState, hasUsed = false, false, false
 			continue
 		}
@@ -105,6 +109,9 @@ func ParseResources(text string) (Resources, error) {
 	}
 	if err := finish(); err != nil {
 		return Resources{}, err
+	}
+	if name != "" && !named {
+		return Resources{}, fmt.Errorf("ncs5500: resource %s has no NPU block", name)
 	}
 	if len(r.Blocks) == 0 {
 		return Resources{}, errors.New("ncs5500: no NPU resource block in the output")
