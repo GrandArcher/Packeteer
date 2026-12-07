@@ -1,0 +1,2 @@
+ubnt@er-lab:~$ show configuration commands
+set system host-name er-lab
