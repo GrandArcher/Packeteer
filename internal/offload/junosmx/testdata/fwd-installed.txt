@@ -1,0 +1,5 @@
+user@router> show route forwarding-table destination 192.0.2.0/24
+Routing table: default.inet
+Internet:
+Destination        Type RtRef Next hop           Type Index    NhRef Netif
+192.0.2.0/24       user     0 198.51.100.1       ucst   1048576     3 et-0/0/1.0

@@ -1,0 +1,5 @@
+user@router> show route forwarding-table destination 2001:db8::/32
+Routing table: default.inet6
+Internet6:
+Destination        Type RtRef Next hop           Type Index    NhRef Netif
+2001:db8::/32      user     0 2001:db8:ffff::1   ucst   1048577     2 et-0/0/1.0
