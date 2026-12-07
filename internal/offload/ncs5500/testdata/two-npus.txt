@@ -1,0 +1,31 @@
+RP/0/RP0/CPU0:ncs5500# show controllers npu resources all location 0/0/CPU0
+Mon Dec  7 10:25:11.469 UTC
+HW Resource Information
+    Name                            : lpm
+    Asic Type                       : Jericho
+
+NPU-0
+OOR Summary
+        Estimated Max Entries       : 200000
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : LPM
+
+Current Usage
+    Total In-Use                    : 41000 (20 %)
+    iproute                         : 41000 (20 %)
+    ip6route                        : 0 (0 %)
+
+NPU-1
+OOR Summary
+        Estimated Max Entries       : 200000
+        Red Threshold               : 95
+        Yellow Threshold            : 80
+        OOR State                   : GREEN
+        Bank Info                   : LPM
+
+Current Usage
+    Total In-Use                    : 150000 (75 %)
+    iproute                         : 140000 (70 %)
+    ip6route                        : 10000 (5 %)
