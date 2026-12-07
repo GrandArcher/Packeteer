@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/GrandArcher/Packeteer/internal/offload"
@@ -96,18 +97,9 @@ func PollRoutes(ctx context.Context, run Runner, prefixes []netip.Prefix) ([]Rou
 		if err != nil {
 			return nil, fmt.Errorf("junosmx: %s: %w", cmd, err)
 		}
-		checks = append(checks, RouteCheck{Prefix: p, Installed: contains(rows, p)})
+		checks = append(checks, RouteCheck{Prefix: p, Installed: slices.Contains(rows, p)})
 	}
 	return checks, nil
-}
-
-func contains(rows []netip.Prefix, p netip.Prefix) bool {
-	for _, r := range rows {
-		if r == p {
-			return true
-		}
-	}
-	return false
 }
 
 // MXProfile is junos-mx. MaxRun is Report: raising it needs vendor-documented

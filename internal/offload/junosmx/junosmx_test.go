@@ -168,7 +168,7 @@ func TestParseForwarding(t *testing.T) {
 		"fwd-installed-v6.txt":  {"2001:db8::/32"},
 		"fwd-host.txt":          {"203.0.113.7/32"},
 		"fwd-absent.txt":        nil,
-		"fwd-covering-only.txt": {"192.0.0.0/16"},
+		"fwd-covering-only.txt": {"192.0.2.0/24"},
 	} {
 		got, err := ParseForwarding(fixture(t, file))
 		if err != nil {
@@ -210,9 +210,12 @@ func TestPollRoutes(t *testing.T) {
 	}
 
 	// An absent prefix freezes, and a covering route does not stand in for it.
-	for _, file := range []string{"fwd-absent.txt", "fwd-covering-only.txt"} {
-		f := &fakeRouter{text: map[string]string{cmdForwarding + "192.0.2.0/24": fixture(t, file)}}
-		checks, err := PollRoutes(ctx, f.run, []netip.Prefix{v4})
+	for file, p := range map[string]netip.Prefix{
+		"fwd-absent.txt":        v4,
+		"fwd-covering-only.txt": netip.MustParsePrefix("192.0.2.0/25"),
+	} {
+		f := &fakeRouter{text: map[string]string{cmdForwarding + p.String(): fixture(t, file)}}
+		checks, err := PollRoutes(ctx, f.run, []netip.Prefix{p})
 		if err != nil || checks[0].Installed {
 			t.Fatalf("%s: %+v, %v", file, checks, err)
 		}
