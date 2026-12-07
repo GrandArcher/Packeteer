@@ -1,0 +1,9 @@
+user@switch> show pfe route summary hw
+Slot 0
+Unit: 0
+Profile active: l3-profile
+Type            Max      Used     Free     % free
+----------------------------------------------------------------
+IPv4 Host       212992   1204     211788   99.43
+IPv6 Host       106496   310      106186   99.71
+IPv4 Mcast      8192     4        8188     99.95
