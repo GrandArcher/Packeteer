@@ -64,7 +64,7 @@ jobs:
           set -o pipefail
           go test -c -o switchdev.test ./internal/offload/switchdev/
           sudo ./switchdev.test -test.run '^TestNetdevsim$' -test.v | tee switchdev.log
-          ! grep -q -- '--- SKIP' switchdev.log
+          if grep -q -- '--- SKIP' switchdev.log; then exit 1; fi
 
   race:
     runs-on: ubuntu-latest

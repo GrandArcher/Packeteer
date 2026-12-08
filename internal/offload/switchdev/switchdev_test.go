@@ -145,7 +145,7 @@ func TestResourcesSkipADeviceWithoutResources(t *testing.T) {
 	const nic = "auxiliary/mlx5_core.eth.0"
 	f := host(t, "kvd-hash-full.txt", "6.1.0", "1", "", "")
 	f.out[cmdDevices] = nic + "\n" + f.out[cmdDevices]
-	f.err = map[string]error{cmdResources + nic: errors.New("kernel answers: Operation not supported")}
+	f.err = map[string]error{cmdResources + nic: errors.New("exit status 1: kernel answers: Operation not supported")}
 	got, err := readResources(ctx, readOnly(f.run))
 	if err != nil || len(got) != 4 || got[0].Device != "pci/0000:03:00.0" {
 		t.Errorf("got %+v, %v", got, err)
@@ -153,8 +153,8 @@ func TestResourcesSkipADeviceWithoutResources(t *testing.T) {
 	if want := []string{cmdDevices, cmdResources + nic, cmdRead}; !slices.Equal(f.sent, want) {
 		t.Errorf("sent %q, want %q", f.sent, want)
 	}
-	f.err[cmdRead] = errors.New("kernel answers: Operation not supported")
-	if got, err := readResources(ctx, readOnly(f.run)); err == nil || !strings.Contains(err.Error(), nic) || !strings.Contains(err.Error(), cmdRead) {
+	f.err[cmdRead] = errors.New("exit status 1: kernel answers: Operation not supported")
+	if got, err := readResources(ctx, readOnly(f.run)); err == nil || !strings.Contains(err.Error(), nic) {
 		t.Errorf("no device with resources: %+v, %v", got, err)
 	}
 	// The resources are attributed to the handle asked for even when devlink
@@ -164,6 +164,43 @@ func TestResourcesSkipADeviceWithoutResources(t *testing.T) {
 	f.out[cmdRead] = "  name kvd size 10 occ 9 unit entry\n"
 	if got, err := readResources(ctx, readOnly(f.run)); err != nil || len(got) != 1 || got[0] != (Resource{Device: "pci/0000:03:00.0", Path: "/kvd", Size: 10, Occ: 9, HasOcc: true}) {
 		t.Errorf("no device line: %+v, %v", got, err)
+	}
+}
+
+// A second switch whose read fails for any other reason, or a cancelled
+// context, fails the whole read: the first switch alone is not a reading.
+func TestResourcesNeverPartial(t *testing.T) {
+	const second = "pci/0000:04:00.0"
+	twoSwitches := func(err error) *fakeHost {
+		f := host(t, "kvd-green.txt", "6.1.0", "1", "", "")
+		f.out[cmdDevices] += second + "\n"
+		f.out[cmdResources+second] = strings.Replace(f.out[cmdRead], "pci/0000:03:00.0", second, 1)
+		f.err = map[string]error{cmdResources + second: err}
+		return f
+	}
+	ctx := context.Background()
+	if got, err := readResources(ctx, readOnly(twoSwitches(nil).run)); err != nil || len(got) != 8 || got[4].Device != second {
+		t.Fatalf("two switches: %+v, %v", got, err)
+	}
+	f := twoSwitches(errors.New("session lost"))
+	if got, err := readResources(ctx, readOnly(f.run)); err == nil || got != nil || !strings.Contains(err.Error(), second) {
+		t.Errorf("second switch lost: %+v, %v", got, err)
+	}
+	p, err := Profile(f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := p.Reader.Read(ctx, offload.FIBv4); err == nil || r.Known {
+		t.Errorf("reader with a switch lost: %+v, %v", r, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	f = twoSwitches(errors.New("kernel answers: Operation not supported"))
+	if p, err = Profile(f.run); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := p.Reader.Read(cancelled, offload.FIBv4); err == nil || r.Known || !errors.Is(err, context.Canceled) && !strings.Contains(err.Error(), second) {
+		t.Errorf("cancelled read: %+v, %v", r, err)
 	}
 }
 

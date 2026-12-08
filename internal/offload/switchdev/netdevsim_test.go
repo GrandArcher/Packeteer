@@ -44,8 +44,8 @@ func labWrite(t *testing.T, path, text string) {
 // device in the kernel, the devlink resource names exist, offloaded routes are
 // flagged, and fail_route_offload makes the profile freeze. It needs root and
 // the netdevsim module, so it skips otherwise (the CI test job runs it with
-// sudo and fails on a skip). It touches only a netdevsim
-// device it creates, with documentation addresses.
+// sudo and fails on a skip). It touches only a netdevsim device it creates,
+// with documentation addresses.
 func TestNetdevsim(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")

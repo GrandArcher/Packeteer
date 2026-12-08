@@ -54,10 +54,15 @@ func readOnly(run Runner) Runner {
 	}
 }
 
-// readResources reads the resources of every devlink device. A device whose
-// resource read fails is skipped: the kernel answers EOPNOTSUPP for a device
-// that registers no resources, such as a NIC beside the switch. When no
-// device yields a resource the read is an error, never an empty reading.
+// notSupported is how devlink reports the kernel's EOPNOTSUPP, its answer for
+// a device that registers no resources, such as a NIC beside the switch.
+const notSupported = "Operation not supported"
+
+// readResources reads the resources of every devlink device. Only a device
+// whose read is answered with notSupported is skipped; any other failure is an
+// error, so a second switch that cannot be read never leaves a partial
+// reading. When no device has resources the read is an error, never an empty
+// reading.
 func readResources(ctx context.Context, run Runner) ([]Resource, error) {
 	text, err := run(ctx, cmdDevices)
 	if err != nil {
@@ -68,12 +73,13 @@ func readResources(ctx context.Context, run Runner) ([]Resource, error) {
 		return nil, err
 	}
 	var out []Resource
-	var failed []string
 	for _, d := range devices {
 		cmd := cmdResources + d
 		text, err := run(ctx, cmd)
 		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s: %v", cmd, err))
+			if ctx.Err() != nil || !strings.Contains(err.Error(), notSupported) {
+				return nil, fmt.Errorf("switchdev: %s: %w", cmd, err)
+			}
 			continue
 		}
 		// The device line is prepended so the resources are attributed to
@@ -85,15 +91,15 @@ func readResources(ctx context.Context, run Runner) ([]Resource, error) {
 		out = append(out, res...)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("switchdev: no devlink device with resources among %q (%s)", devices, strings.Join(failed, "; "))
+		return nil, fmt.Errorf("switchdev: no devlink device with resources among %q", devices)
 	}
 	return out, nil
 }
 
 // Poll reads everything Assess needs. A failed command, or text that is not
-// the expected output, is an error: there is no partial reading. Only the
-// resource read of a device without resources is skipped (readResources). The
-// sysctl is not read on a kernel too old to have it.
+// the expected output, is an error: there is no partial reading. Only a device
+// that has no resources is skipped (readResources). The sysctl is not read on
+// a kernel too old to have it.
 func Poll(ctx context.Context, run Runner) (Snapshot, error) {
 	run = readOnly(run)
 	s := Snapshot{Notify: NotifyUnread}
