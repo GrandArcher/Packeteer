@@ -42,6 +42,31 @@ func (k Kernel) String() string { return fmt.Sprintf("%d.%d", k.Major, k.Minor) 
 
 var kernelRe = regexp.MustCompile(`^(\d+)\.(\d+)`)
 
+// handleRe is a devlink device handle, bus/device, such as pci/0000:03:00.0
+// or netdevsim/netdevsim0. It admits no space or shell character, so a handle
+// read from the host cannot extend the resource command.
+var handleRe = regexp.MustCompile(`^[a-z0-9_]+/[A-Za-z0-9_.:@-]+$`)
+
+// ParseDevices reads `devlink dev show`: one handle per line, with nested
+// details indented below it. A line that is not a handle is an error.
+func ParseDevices(text string) ([]string, error) {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" || line[0] == ' ' || line[0] == '\t' {
+			continue
+		}
+		h := strings.TrimSuffix(strings.Fields(line)[0], ":")
+		if !handleRe.MatchString(h) {
+			return nil, fmt.Errorf("switchdev: %q is not a devlink device handle", h)
+		}
+		out = append(out, h)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("switchdev: no devlink device")
+	}
+	return out, nil
+}
+
 // ParseResources reads `devlink resource show`: a `bus/device:` line per
 // device, then one `name N size S ...` line per resource, nested by
 // indentation, with the pairs size, occ and others. A resource's path joins

@@ -55,16 +55,32 @@ func (f *fakeHost) run(_ context.Context, command string) (string, error) {
 	return f.out[command], f.err[command]
 }
 
+// host serves a devlink fixture as devlink does: `devlink dev show` lists the
+// device handles, and `devlink resource show <handle>` prints that device's
+// block (with any port blocks that follow it).
 func host(t *testing.T, devlink, kernel, notify string, routes4, routes6 string) *fakeHost {
 	t.Helper()
-	return &fakeHost{out: map[string]string{
-		cmdDevlink: fixture(t, devlink),
-		cmdKernel:  kernel,
-		cmdNotify:  notify,
-		cmdRoute4:  routes4,
-		cmdRoute6:  routes6,
+	f := &fakeHost{out: map[string]string{
+		cmdKernel: kernel,
+		cmdNotify: notify,
+		cmdRoute4: routes4,
+		cmdRoute6: routes6,
 	}}
+	var devices []string
+	for _, line := range strings.SplitAfter(fixture(t, devlink), "\n") {
+		if h := strings.TrimSuffix(strings.TrimSpace(line), ":"); !strings.HasPrefix(line, " ") && handleRe.MatchString(h) {
+			devices = append(devices, h)
+		}
+		if len(devices) > 0 {
+			f.out[cmdResources+devices[len(devices)-1]] += line
+		}
+	}
+	f.out[cmdDevices] = strings.Join(devices, "\n") + "\n"
+	return f
 }
+
+// cmdRead is the resource read of the device every KVD fixture names.
+const cmdRead = cmdResources + "pci/0000:03:00.0"
 
 func TestParseResourcesKernelDocExample(t *testing.T) {
 	got := resources(t, "devlink-doc.txt")
@@ -103,6 +119,51 @@ func TestParseResourcesNetdevsimPaths(t *testing.T) {
 		if r.Path != "/max_local_SFs" && r.Path != "/max_SFs" {
 			t.Errorf("unexpected %+v", r)
 		}
+	}
+}
+
+// ParseDevices reads `devlink dev show`, including the nested_devlink lines
+// newer iproute2 prints under a device, and refuses anything that is not a
+// handle so a host cannot extend the resource command.
+func TestParseDevices(t *testing.T) {
+	got, err := ParseDevices("pci/0000:03:00.0\nnetdevsim/netdevsim0\npci/0000:08:00.0:\n  nested_devlink:\n    auxiliary/mlx5_core.eth.0\nauxiliary/mlx5_core.eth.0\n")
+	if want := []string{"pci/0000:03:00.0", "netdevsim/netdevsim0", "pci/0000:08:00.0", "auxiliary/mlx5_core.eth.0"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %q, %v, want %q", got, err, want)
+	}
+	for _, text := range []string{"", "\n", "Cannot get devlink devices\n", "pci/0000:03:00.0;reboot\n", "pci/0000:03:00.0/196608\n", "pci\n"} {
+		if got, err := ParseDevices(text); err == nil {
+			t.Errorf("ParseDevices(%q) = %q", text, got)
+		}
+	}
+}
+
+// A device without resources (the kernel answers EOPNOTSUPP) is skipped and
+// the switch beside it still reads; the read fails only when no device has
+// resources.
+func TestResourcesSkipADeviceWithoutResources(t *testing.T) {
+	ctx := context.Background()
+	const nic = "auxiliary/mlx5_core.eth.0"
+	f := host(t, "kvd-hash-full.txt", "6.1.0", "1", "", "")
+	f.out[cmdDevices] = nic + "\n" + f.out[cmdDevices]
+	f.err = map[string]error{cmdResources + nic: errors.New("kernel answers: Operation not supported")}
+	got, err := readResources(ctx, readOnly(f.run))
+	if err != nil || len(got) != 4 || got[0].Device != "pci/0000:03:00.0" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if want := []string{cmdDevices, cmdResources + nic, cmdRead}; !slices.Equal(f.sent, want) {
+		t.Errorf("sent %q, want %q", f.sent, want)
+	}
+	f.err[cmdRead] = errors.New("kernel answers: Operation not supported")
+	if got, err := readResources(ctx, readOnly(f.run)); err == nil || !strings.Contains(err.Error(), nic) || !strings.Contains(err.Error(), cmdRead) {
+		t.Errorf("no device with resources: %+v, %v", got, err)
+	}
+	// The resources are attributed to the handle asked for even when devlink
+	// prints no device line.
+	f.err = nil
+	f.out[cmdDevices] = "pci/0000:03:00.0\n"
+	f.out[cmdRead] = "  name kvd size 10 occ 9 unit entry\n"
+	if got, err := readResources(ctx, readOnly(f.run)); err != nil || len(got) != 1 || got[0] != (Resource{Device: "pci/0000:03:00.0", Path: "/kvd", Size: 10, Occ: 9, HasOcc: true}) {
+		t.Errorf("no device line: %+v, %v", got, err)
 	}
 }
 
@@ -298,7 +359,7 @@ func TestReaderGivesTheBusiestPool(t *testing.T) {
 	// mlxsw: one KVD pool set serves both families, the fullest pool wins.
 	for _, d := range []offload.Dimension{offload.FIBv4, offload.FIBv6} {
 		got, sent := read("kvd-hash-full.txt", d)
-		if got != (offload.Reading{Used: 74000, Total: 87040, Known: true}) || !slices.Equal(sent, []string{cmdDevlink}) {
+		if got != (offload.Reading{Used: 74000, Total: 87040, Known: true}) || !slices.Equal(sent, []string{cmdDevices, cmdRead}) {
 			t.Errorf("%s on mlxsw = %+v, sent %q", d, got, sent)
 		}
 	}
@@ -327,13 +388,15 @@ func TestReaderIsUnknownNotZero(t *testing.T) {
 		}
 		return p.Reader.Read(ctx, offload.FIBv4)
 	}
-	failing := host(t, "kvd-green.txt", "6.1.0", "1", "", "")
-	failing.err = map[string]error{cmdDevlink: errors.New("session lost")}
-	if r, err := read(failing); err == nil || r.Known {
-		t.Errorf("failed run: %+v, %v", r, err)
+	for _, cmd := range []string{cmdDevices, cmdRead} {
+		failing := host(t, "kvd-green.txt", "6.1.0", "1", "", "")
+		failing.err = map[string]error{cmd: errors.New("session lost")}
+		if r, err := read(failing); err == nil || r.Known || !strings.Contains(err.Error(), cmd) {
+			t.Errorf("failed %s: %+v, %v", cmd, r, err)
+		}
 	}
 	notAReading := host(t, "kvd-green.txt", "6.1.0", "1", "", "")
-	notAReading.out[cmdDevlink] = "Cannot get devlink resources\n"
+	notAReading.out[cmdRead] = "Cannot get devlink resources\n"
 	if r, err := read(notAReading); err == nil || r.Known {
 		t.Errorf("not a reading: %+v, %v", r, err)
 	}
@@ -366,7 +429,7 @@ func TestPollReadsEverythingAssessNeeds(t *testing.T) {
 	if want := (Routes{Total: 5, Offload: 2, Failed: 3, FirstFailed: "203.0.113.0/24"}); got.Routes != want {
 		t.Errorf("routes = %+v, want %+v", got.Routes, want)
 	}
-	if want := []string{cmdKernel, cmdDevlink, cmdRoute4, cmdRoute6, cmdNotify}; !slices.Equal(f.sent, want) {
+	if want := []string{cmdKernel, cmdDevices, cmdRead, cmdRoute4, cmdRoute6, cmdNotify}; !slices.Equal(f.sent, want) {
 		t.Errorf("sent %q, want %q", f.sent, want)
 	}
 	if codes := codes(Assess(got)); !slices.Equal(codes, []string{CodeOffloadFailed, CodeResourceFull}) {
@@ -393,14 +456,14 @@ func TestPollFailures(t *testing.T) {
 	if _, err := Poll(ctx, good().run); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{cmdKernel, cmdDevlink, cmdRoute4, cmdRoute6, cmdNotify} {
+	for _, cmd := range []string{cmdKernel, cmdDevices, cmdRead, cmdRoute4, cmdRoute6, cmdNotify} {
 		f := good()
 		f.err = map[string]error{cmd: errors.New("down")}
 		if _, err := Poll(ctx, f.run); err == nil || !strings.Contains(err.Error(), cmd) {
 			t.Errorf("%s failure: %v", cmd, err)
 		}
 	}
-	for cmd, text := range map[string]string{cmdKernel: "unknown", cmdDevlink: "nothing", cmdNotify: "maybe"} {
+	for cmd, text := range map[string]string{cmdKernel: "unknown", cmdDevices: "", cmdRead: "nothing", cmdNotify: "maybe"} {
 		f := good()
 		f.out[cmd] = text
 		if _, err := Poll(ctx, f.run); err == nil {
@@ -410,7 +473,7 @@ func TestPollFailures(t *testing.T) {
 }
 
 // The profile never writes router config: a poll and every read send only the
-// five read commands, and any other command is refused before the runner.
+// read commands, and any other command is refused before the runner.
 func TestNeverWritesRouterConfig(t *testing.T) {
 	ctx := context.Background()
 	f := host(t, "kvd-green.txt", "6.1.0", "1", fixture(t, "routes4-green.txt"), fixture(t, "routes6-green.txt"))
@@ -426,7 +489,7 @@ func TestNeverWritesRouterConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	allowed := []string{cmdDevlink, cmdRoute4, cmdRoute6, cmdKernel, cmdNotify}
+	allowed := []string{cmdDevices, cmdRead, cmdRoute4, cmdRoute6, cmdKernel, cmdNotify}
 	for _, c := range f.sent {
 		if !slices.Contains(allowed, c) {
 			t.Errorf("sent %q", c)
@@ -436,7 +499,9 @@ func TestNeverWritesRouterConfig(t *testing.T) {
 		"devlink resource set pci/0000:03:00.0 path /kvd/linear size 1", "devlink dev reload pci/0000:03:00.0",
 		"ip route add 192.0.2.0/24 via 198.51.100.1", "ip route flush all", "ip route del default",
 		"sysctl -w net.ipv4.fib_notify_on_flag_change=1", "sysctl -n net.ipv4.ip_forward",
-		"ip route show table all", cmdRoute4 + " ; reboot", " " + cmdDevlink, cmdKernel + "\nreboot", "",
+		"ip route show table all", cmdRoute4 + " ; reboot", " " + cmdDevices, cmdKernel + "\nreboot", "",
+		"devlink resource show", cmdResources, cmdRead + " ; reboot", cmdRead + " path /kvd", cmdRead + "\nreboot",
+		cmdResources + "pci/0000:03:00.0/196608", cmdResources + "$(reboot)/x",
 	} {
 		called := false
 		_, err := readOnly(func(context.Context, string) (string, error) { called = true; return "", nil })(ctx, c)

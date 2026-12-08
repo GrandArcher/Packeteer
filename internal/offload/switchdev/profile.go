@@ -1,7 +1,8 @@
 // Package switchdev is the linux-switchdev offload profile: a Linux router
 // whose switch ASIC is programmed by a switchdev driver, NVIDIA Spectrum
-// through mlxsw in production and netdevsim in the lab. It reads `devlink
-// resource show` (the KVD pools of mlxsw, the FIB of netdevsim), the rt_offload,
+// through mlxsw in production and netdevsim in the lab. It reads `devlink dev
+// show`, then `devlink resource show` of each device (the KVD pools of mlxsw,
+// the FIB of netdevsim), the rt_offload,
 // rt_trap and rt_offload_failed flags of `ip route show`, the kernel release and
 // net.ipv4.fib_notify_on_flag_change, and assesses them. It ships at DryRun:
 // it measures and warns, and never writes. Only those read-only commands ever
@@ -14,6 +15,7 @@ package switchdev
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/GrandArcher/Packeteer/internal/offload"
 )
@@ -23,39 +25,75 @@ const ID = "linux-switchdev"
 
 // The only commands the profile ever sends to the host.
 const (
-	cmdDevlink = "devlink resource show"
-	cmdRoute4  = "ip route show"
-	cmdRoute6  = "ip -6 route show"
-	cmdKernel  = "uname -r"
-	cmdNotify  = "sysctl -n net.ipv4.fib_notify_on_flag_change"
+	cmdDevices = "devlink dev show"
+	// cmdResources is followed by one device handle: iproute2 refuses
+	// `devlink resource show` without one.
+	cmdResources = "devlink resource show "
+	cmdRoute4    = "ip route show"
+	cmdRoute6    = "ip -6 route show"
+	cmdKernel    = "uname -r"
+	cmdNotify    = "sysctl -n net.ipv4.fib_notify_on_flag_change"
 )
 
 // Runner runs one command on the router host and returns its text.
 type Runner func(ctx context.Context, command string) (string, error)
 
-// readOnly refuses everything but the five read commands, so a defect in this
-// package can never change a route, a sysctl or a device.
+// readOnly refuses everything but the read commands, and the resource read
+// only with a single well-formed device handle, so a defect in this package
+// can never change a route, a sysctl or a device.
 func readOnly(run Runner) Runner {
 	return func(ctx context.Context, command string) (string, error) {
 		switch command {
-		case cmdDevlink, cmdRoute4, cmdRoute6, cmdKernel, cmdNotify:
+		case cmdDevices, cmdRoute4, cmdRoute6, cmdKernel, cmdNotify:
+			return run(ctx, command)
+		}
+		if h, ok := strings.CutPrefix(command, cmdResources); ok && handleRe.MatchString(h) {
 			return run(ctx, command)
 		}
 		return "", fmt.Errorf("switchdev: refusing command %q", command)
 	}
 }
 
+// readResources reads the resources of every devlink device. A device whose
+// resource read fails is skipped: the kernel answers EOPNOTSUPP for a device
+// that registers no resources, such as a NIC beside the switch. When no
+// device yields a resource the read is an error, never an empty reading.
 func readResources(ctx context.Context, run Runner) ([]Resource, error) {
-	text, err := run(ctx, cmdDevlink)
+	text, err := run(ctx, cmdDevices)
 	if err != nil {
-		return nil, fmt.Errorf("switchdev: %s: %w", cmdDevlink, err)
+		return nil, fmt.Errorf("switchdev: %s: %w", cmdDevices, err)
 	}
-	return ParseResources(text)
+	devices, err := ParseDevices(text)
+	if err != nil {
+		return nil, err
+	}
+	var out []Resource
+	var failed []string
+	for _, d := range devices {
+		cmd := cmdResources + d
+		text, err := run(ctx, cmd)
+		if err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", cmd, err))
+			continue
+		}
+		// The device line is prepended so the resources are attributed to
+		// the handle asked for even if devlink leaves the line out.
+		res, err := ParseResources(d + ":\n" + text)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res...)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("switchdev: no devlink device with resources among %q (%s)", devices, strings.Join(failed, "; "))
+	}
+	return out, nil
 }
 
 // Poll reads everything Assess needs. A failed command, or text that is not
-// the expected output, is an error: there is no partial reading. The sysctl
-// is not read on a kernel too old to have it.
+// the expected output, is an error: there is no partial reading. Only the
+// resource read of a device without resources is skipped (readResources). The
+// sysctl is not read on a kernel too old to have it.
 func Poll(ctx context.Context, run Runner) (Snapshot, error) {
 	run = readOnly(run)
 	s := Snapshot{Notify: NotifyUnread}
@@ -100,7 +138,7 @@ type reader struct{ run Runner }
 // Read gives the busiest pool for the family: the netdevsim FIB of that
 // family, or an mlxsw KVD pool (shared by both families). Pools that report
 // no occupancy are skipped. With no such pool, a zero size, a read error or no
-// runner the reading is unknown, never zero. Only the devlink command is sent.
+// runner the reading is unknown, never zero. Only the devlink commands are sent.
 func (r reader) Read(ctx context.Context, d offload.Dimension) (offload.Reading, error) {
 	fib := map[offload.Dimension]string{offload.FIBv4: "/IPv4/fib", offload.FIBv6: "/IPv6/fib"}[d]
 	if fib == "" || r.run == nil {
