@@ -25,16 +25,11 @@ type Row struct {
 type SDM struct {
 	// Template is the lower-cased template name, for example access.
 	Template string
-	// DirectRoutes and IndirectRoutes are the template's route sizes.
-	DirectRoutes   uint64
-	IndirectRoutes uint64
 }
 
 var (
 	asicRe     = regexp.MustCompile(`(?i)^CAM Utilization for ASIC\s*\[(\d+)\]`)
 	templateRe = regexp.MustCompile(`(?i)^This is the (\S+) template`)
-	directRe   = regexp.MustCompile(`(?i)^Directly connected routes:\s*(\S+)`)
-	indirectRe = regexp.MustCompile(`(?i)^Indirect routes:\s*(\S+)`)
 )
 
 // ParseTCAM reads the output of `show platform hardware fed switch active
@@ -82,34 +77,13 @@ func ParseTCAM(text string) ([]Row, error) {
 	return rows, nil
 }
 
-// ParseSDM reads the output of `show sdm prefer`: the template name and the
-// directly connected and indirect route sizes. Output without all three is an
-// error.
+// ParseSDM reads the output of `show sdm prefer`: the template name. Output
+// without one is an error.
 func ParseSDM(text string) (SDM, error) {
-	var s SDM
-	var hasDirect, hasIndirect bool
 	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		var err error
-		switch {
-		case templateRe.MatchString(line):
-			s.Template = strings.ToLower(templateRe.FindStringSubmatch(line)[1])
-		case directRe.MatchString(line):
-			s.DirectRoutes, err = strconv.ParseUint(directRe.FindStringSubmatch(line)[1], 10, 64)
-			hasDirect = true
-		case indirectRe.MatchString(line):
-			s.IndirectRoutes, err = strconv.ParseUint(indirectRe.FindStringSubmatch(line)[1], 10, 64)
-			hasIndirect = true
-		}
-		if err != nil {
-			return SDM{}, fmt.Errorf("cat9k: %q is not a count", line)
+		if m := templateRe.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			return SDM{Template: strings.ToLower(m[1])}, nil
 		}
 	}
-	switch {
-	case s.Template == "":
-		return SDM{}, errors.New("cat9k: no SDM template name in the output")
-	case !hasDirect || !hasIndirect:
-		return SDM{}, fmt.Errorf("cat9k: SDM template %s lacks its directly connected or indirect routes", s.Template)
-	}
-	return s, nil
+	return SDM{}, errors.New("cat9k: no SDM template name in the output")
 }

@@ -100,11 +100,11 @@ func TestParseTCAMGivesEveryRow(t *testing.T) {
 }
 
 func TestParseSDM(t *testing.T) {
-	if got := sdmOf(t); got != (SDM{Template: "access", DirectRoutes: 32768, IndirectRoutes: 8192}) {
+	if got := sdmOf(t); got != (SDM{Template: "access"}) {
 		t.Errorf("access = %+v", got)
 	}
 	core, err := ParseSDM(fixture(t, "sdm-core.txt"))
-	if err != nil || core != (SDM{Template: "core", DirectRoutes: 32768, IndirectRoutes: 16384}) {
+	if err != nil || core != (SDM{Template: "core"}) {
 		t.Errorf("core = %+v, %v", core, err)
 	}
 }
@@ -133,9 +133,6 @@ func TestParseRejectsOutputThatIsNotAReading(t *testing.T) {
 		"",
 		"% Invalid input detected at '^' marker.\n",
 		"Directly connected routes: 1\nIndirect routes: 2\n",
-		"This is the Access template.\nIndirect routes: 2\n",
-		"This is the Access template.\nDirectly connected routes: 1\n",
-		"This is the Access template.\nDirectly connected routes: many\nIndirect routes: 2\n",
 	} {
 		if s, err := ParseSDM(text); err == nil {
 			t.Errorf("ParseSDM(%q) = %+v", text, s)
@@ -230,7 +227,7 @@ func TestExactMatchOverflowsButTCAMDoesNot(t *testing.T) {
 			{Table: "IP Route Table", Subtype: "TCAM", Max: 1000, Used: tcamUsed},
 		}, SDM{Template: "access"}, Options{})
 	}
-	if got := codes(at(1000, 0)); !slices.Equal(got, []string{CheckEMOverflow, CheckAdjacencyUnread}) && !slices.Equal(got, []string{CheckAdjacencyUnread, CheckEMOverflow}) {
+	if got := codes(at(1000, 0)); !slices.Equal(got, []string{CheckAdjacencyUnread, CheckEMOverflow}) {
 		t.Errorf("full EM, empty TCAM: %v", got)
 	}
 	if a := at(1000, 0); len(a.Freezes) != 0 {
