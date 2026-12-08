@@ -13,6 +13,7 @@ import (
 	"github.com/GrandArcher/Packeteer/internal/offload"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/aristaeos"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/asr9k"
+	_ "github.com/GrandArcher/Packeteer/internal/offload/cat9k"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/edgerouter"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/junosmx"
 	_ "github.com/GrandArcher/Packeteer/internal/offload/junosqfx"
