@@ -1,0 +1,10 @@
+netdevsim/netdevsim0:
+  name IPv4 size 160 unit entry dpipe_tables none
+    resources:
+      name fib size 100 occ 10 unit entry size_min 0 size_max 4294967295 size_gran 1 dpipe_tables none
+      name fib-rules size 16 occ 0 unit entry size_min 0 size_max 4294967295 size_gran 1 dpipe_tables none
+  name IPv6 size 80 unit entry dpipe_tables none
+    resources:
+      name fib size 100 occ 85 unit entry size_min 0 size_max 4294967295 size_gran 1 dpipe_tables none
+      name fib-rules size 16 occ 0 unit entry size_min 0 size_max 4294967295 size_gran 1 dpipe_tables none
+  name nexthops size 16 occ 0 unit entry dpipe_tables none

@@ -1,0 +1,2 @@
+192.0.2.0/24 via 198.51.100.1 dev sw1p1 proto zebra metric 20 offload
+198.51.100.2 dev sw1p1 proto kernel scope link src 198.51.100.2 trap

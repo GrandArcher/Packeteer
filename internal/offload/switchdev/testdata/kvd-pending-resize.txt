@@ -1,0 +1,6 @@
+pci/0000:03:00.0:
+  name kvd size 245760 unit entry size_valid false
+  resources:
+    name linear size 98304 size_new 147456 occ 5000 unit entry size_min 0 size_max 147456 size_gran 128
+    name hash_double size 60416 unit entry size_min 32768 size_max 180224 size_gran 128
+    name hash_single size 87040 unit entry size_min 65536 size_max 212992 size_gran 128

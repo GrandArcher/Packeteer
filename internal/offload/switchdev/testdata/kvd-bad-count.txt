@@ -1,0 +1,4 @@
+pci/0000:03:00.0:
+  name kvd size 245760 unit entry
+    resources:
+      name linear size lots occ 0 unit entry
