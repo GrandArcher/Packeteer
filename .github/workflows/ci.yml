@@ -59,6 +59,12 @@ jobs:
           go test -c -o flow.test ./internal/plugins/source/flow/
           sudo ./flow.test -test.run 'EBPF' -test.v
           sudo ./flow.test -test.run '^TestEBPFSeesBurstThatSampledFlowMisses$' -test.count=20
+      - name: linux-switchdev profile on a netdevsim device (#754; root, fails if the test skips so the devlink names are checked in the runner kernel; fail_route_offload drives the freeze)
+        run: |
+          set -o pipefail
+          go test -c -o switchdev.test ./internal/offload/switchdev/
+          sudo ./switchdev.test -test.run '^TestNetdevsim$' -test.v | tee switchdev.log
+          if grep -q -- '--- SKIP' switchdev.log; then exit 1; fi
 
   race:
     runs-on: ubuntu-latest

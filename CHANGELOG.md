@@ -6,6 +6,7 @@ All notable changes to Packeteer are documented here. Versions are Git tags on `
 
 ### Added
 
+- `internal/offload/switchdev`: `linux-switchdev` profile (mlxsw, netdevsim) parses devlink resources and route offload flags, freezes at 85% or on a failed route, ships at `dry_run` (#754).
 - `internal/offload/cat9k`: `cisco-cat9k` profile parses the TCAM utilization and `show sdm prefer` output, freezes at 80% or a full adjacency table, stops at `report` (#753).
 - `internal/offload/aristaeos`: `arista-eos` (7280R/R3, 7500R, 7800R3) and `arista-eos-7050x` profiles read eAPI capacity and unprogrammed routes, freeze at 80%, stop at `report` (#752).
 - `internal/offload/ncs5500`: `cisco-ncs5500` profile (NCS 5500, NCS 540) parses `show controllers npu resources all`, freezes at Yellow and Red, stops at `report` (#749).
