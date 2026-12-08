@@ -162,8 +162,9 @@ func TestParseRoutesCountsFlags(t *testing.T) {
 	if got := ParseRoutes(fixture(t, "routes4-failed.txt")); got != (Routes{Total: 3, Offload: 1, Failed: 2, FirstFailed: "203.0.113.0/24"}) {
 		t.Errorf("failed = %+v", got)
 	}
-	// A flag on one nexthop line counts once, for the route.
-	if got := ParseRoutes(fixture(t, "routes4-multipath-failed.txt")); got != (Routes{Total: 1, Offload: 1, Failed: 1, FirstFailed: "192.0.2.64/26"}) {
+	// rt_offload_failed is a route flag, printed on the first line; the
+	// per-nexthop words offload and trap are not counted.
+	if got := ParseRoutes(fixture(t, "routes4-multipath-failed.txt")); got != (Routes{Total: 1, Failed: 1, FirstFailed: "192.0.2.64/26"}) {
 		t.Errorf("multipath = %+v", got)
 	}
 	if got := ParseRoutes(fixture(t, "routes4-trap.txt")); got != (Routes{Total: 2, Offload: 1, Trap: 1}) {

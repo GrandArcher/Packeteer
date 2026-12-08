@@ -113,11 +113,13 @@ func ParseResources(text string) ([]Resource, error) {
 // interface or protocol may be named like a flag.
 var flagKeys = map[string]bool{"dev": true, "proto": true, "table": true, "via": true, "src": true, "scope": true, "metric": true}
 
-// ParseRoutes counts the flags offload, trap and rt_offload_failed in the
-// output of `ip route show` or `ip -6 route show`. A route starts on a line
-// that does not begin with white space; continuation lines (the nexthop lines
-// of a multipath route) belong to it, and a flag on any of them counts once
-// for the route. Empty output is a valid dump of no routes.
+// ParseRoutes counts the route flags rt_offload, rt_trap and rt_offload_failed
+// (RTM_F_OFFLOAD, RTM_F_TRAP, RTM_F_OFFLOAD_FAILED) in the output of
+// `ip route show` or `ip -6 route show`. The per-nexthop words offload and
+// trap are not route flags and are ignored. A route starts on a line that
+// does not begin with white space; continuation lines (the nexthop lines of a
+// multipath route) belong to it, and a flag on any of them counts once for the
+// route. Empty output is a valid dump of no routes.
 func ParseRoutes(text string) Routes {
 	var r Routes
 	var offload, trap, failed bool
@@ -155,9 +157,9 @@ func ParseRoutes(text string) Routes {
 				continue
 			}
 			switch w {
-			case "offload":
+			case "rt_offload":
 				offload = true
-			case "trap":
+			case "rt_trap":
 				trap = true
 			case "rt_offload_failed":
 				failed = true

@@ -1,7 +1,7 @@
-192.0.2.0/24 via 198.51.100.1 dev sw1p1 proto zebra metric 20 offload
-198.51.100.0/24 dev sw1p1 proto kernel scope link src 198.51.100.2 offload
-203.0.113.0/24 via 198.51.100.1 dev sw1p2 proto bgp metric 20 offload
-192.0.2.64/26 proto bgp metric 20
+192.0.2.0/24 via 198.51.100.1 dev sw1p1 proto zebra metric 20 rt_offload
+198.51.100.0/24 dev sw1p1 proto kernel scope link src 198.51.100.2 rt_offload
+203.0.113.0/24 via 198.51.100.1 dev sw1p2 proto bgp metric 20 rt_offload
+192.0.2.64/26 proto bgp metric 20 rt_offload
 	nexthop via 198.51.100.1 dev sw1p1 weight 1 offload
 	nexthop via 198.51.100.3 dev sw1p2 weight 1 offload
-default via 198.51.100.1 dev sw1p1 proto zebra metric 20 offload
+default via 198.51.100.1 dev sw1p1 proto zebra metric 20 rt_offload

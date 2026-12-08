@@ -1,1 +1,1 @@
-192.0.2.0/24 via 198.51.100.1 dev offload proto trap metric 20
+192.0.2.0/24 via 198.51.100.1 dev rt_offload proto rt_trap metric 20

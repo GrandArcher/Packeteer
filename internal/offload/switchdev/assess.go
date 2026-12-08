@@ -44,7 +44,7 @@ const (
 	// CheckOccUnread warns: a judged resource reports no occupancy, so it was
 	// not judged.
 	CheckOccUnread = "occupancy_unread"
-	// CheckTrapping warns: routes carry the trap flag and are forwarded by
+	// CheckTrapping warns: routes carry the rt_trap flag and are forwarded by
 	// the CPU.
 	CheckTrapping = "routes_trapping"
 )
@@ -142,11 +142,11 @@ func Assess(s Snapshot) Assessment {
 		a.warn(CheckOccUnread, "no occupancy reported, so not judged: %s", strings.Join(unread, ", "))
 	}
 	if s.Routes.Failed > 0 {
-		a.freeze(CodeOffloadFailed, offload.FreezePreCheck, "%d of %d routes carry rt_offload_failed (first %s) and %d carry offload: the device did not take the failed ones and their forwarding is unverified",
+		a.freeze(CodeOffloadFailed, offload.FreezePreCheck, "%d of %d routes carry rt_offload_failed (first %s) and %d carry rt_offload: the device did not take the failed ones and their forwarding is unverified",
 			s.Routes.Failed, s.Routes.Total, s.Routes.FirstFailed, s.Routes.Offload)
 	}
 	if s.Routes.Trap > 0 {
-		a.warn(CheckTrapping, "%d of %d routes carry the trap flag and are forwarded by the CPU (a host route to the router itself traps by design)", s.Routes.Trap, s.Routes.Total)
+		a.warn(CheckTrapping, "%d of %d routes carry the rt_trap flag and are forwarded by the CPU (a host route to the router itself traps by design)", s.Routes.Trap, s.Routes.Total)
 	}
 	return a
 }

@@ -1,1 +1,1 @@
-2001:db8::/32 via 2001:db8:1::1 dev sw1p1 proto bgp metric 20 offload pref medium
+2001:db8::/32 via 2001:db8:1::1 dev sw1p1 proto bgp metric 20 rt_offload pref medium

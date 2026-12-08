@@ -1,8 +1,8 @@
 // Package switchdev is the linux-switchdev offload profile: a Linux router
 // whose switch ASIC is programmed by a switchdev driver, NVIDIA Spectrum
 // through mlxsw in production and netdevsim in the lab. It reads `devlink
-// resource show` (the KVD pools of mlxsw, the FIB of netdevsim), the offload,
-// trap and rt_offload_failed flags of `ip route show`, the kernel release and
+// resource show` (the KVD pools of mlxsw, the FIB of netdevsim), the rt_offload,
+// rt_trap and rt_offload_failed flags of `ip route show`, the kernel release and
 // net.ipv4.fib_notify_on_flag_change, and assesses them. It ships at DryRun:
 // it measures and warns, and never writes. Only those read-only commands ever
 // reach the host, through a Runner the caller supplies, and nothing here edits
