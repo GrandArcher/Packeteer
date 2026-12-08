@@ -64,6 +64,7 @@ func TestNetdevsim(t *testing.T) {
 	labWrite(t, newDevice, id+" 1")
 	t.Cleanup(func() { _ = os.WriteFile("/sys/bus/netdevsim/del_device", []byte(id), 0o200) })
 
+	_ = exec.Command("udevadm", "settle").Run()
 	ports, err := filepath.Glob("/sys/bus/netdevsim/devices/netdevsim" + id + "/net/*")
 	if err != nil || len(ports) != 1 {
 		t.Fatalf("netdevsim port: %v, %v", ports, err)

@@ -412,9 +412,9 @@ func TestPollFailures(t *testing.T) {
 // five read commands, and any other command is refused before the runner.
 func TestNeverWritesRouterConfig(t *testing.T) {
 	ctx := context.Background()
-	f := host(t, "kvd-green.txt", "6.1.0", "1", "", "")
-	if _, err := Poll(ctx, f.run); err != nil {
-		t.Fatal(err)
+	f := host(t, "kvd-green.txt", "6.1.0", "1", fixture(t, "routes4-green.txt"), fixture(t, "routes6-green.txt"))
+	if got, err := Poll(ctx, f.run); err != nil || got.Routes != (Routes{Total: 6, Offload: 6}) {
+		t.Fatalf("poll = %+v, %v", got.Routes, err)
 	}
 	p, err := Profile(f.run)
 	if err != nil {
