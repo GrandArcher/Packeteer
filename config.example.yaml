@@ -453,7 +453,7 @@ scorer:
 #   recheck: 5m
 #   routers:
 #     - neighbor: 192.0.2.1             # a bgp.neighbors address
-#       profile: mikrotik-l3hw-lpm      # an internal/offload profile ID (cisco-asr9k, arista-eos, arista-eos-7050x, cisco-ncs5500, junos-qfx, junos-mx, junos-ptx and ubiquiti-edgerouter stop at report: refused here)
+#       profile: mikrotik-l3hw-lpm      # an internal/offload profile ID (cisco-asr9k, cisco-cat9k, arista-eos, arista-eos-7050x, cisco-ncs5500, junos-qfx, junos-mx, junos-ptx and ubiquiti-edgerouter stop at report: refused here)
 #       reader: routeros                # static | routeros | snmp
 #       model: ccr2216                  # ccr2116 | ccr2216
 #       volume_source: flows            # a sources entry that sees hardware traffic

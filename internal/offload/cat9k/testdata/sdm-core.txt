@@ -1,0 +1,23 @@
+sw1#show sdm prefer
+Showing SDM Template Info
+
+This is the Core template.
+  Number of VLANs:                          4094
+  Unicast MAC addresses:                    32768
+  Overflow Unicast MAC addresses:           512
+  L2 Multicast entries:                     8192
+  Overflow L2 Multicast entries:            512
+  L3 Multicast entries:                     8192
+  Overflow L3 Multicast entries:            512
+  Directly connected routes:                32768
+  Indirect routes:                          16384
+  Security Access Control Entries:          3072
+  QoS Access Control Entries:               2816
+  Policy Based Routing ACEs / NAT:          1024
+  Netflow ACEs:                             1024
+  Tunnels:                                  256
+  Control Plane Entries:                    512
+
+  These numbers are typical for L2 and IPv4 features.
+  Some features such as IPv6, use up double the entry size, so cut the numbers in half.
+  For example, 1024 IPv6 ACEs are equivalent to 2048 IPv4 ACEs

@@ -27,6 +27,7 @@ How to read a row:
 | JUNOS-UFT | [Juniper Unified Forwarding Table for QFX Series](https://www.juniper.net/documentation/en_US/junos/topics/topic-map/unified-forwarding-table-D15-qfx-series.html) | 2026-12-05: profile names, table sizes, and the caution that a profile change restarts the PFE |
 | JUNOS-RM | [Juniper show system resource-monitor](https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/show-system-resource-monitor.html) | 2026-12-06: the field list (three watermarks, Slot #, PFE #, Heap, Encap, NH and Filter / FW % free, the asterisk for a reached watermark), introduced in Junos 15.1; the page's sample blocks could not be copied, so the fixture layout is **unverified** |
 | ARISTA-EOS | Arista EOS documentation and community pages (`show hardware capacity`, FlexRoute, parent-drop, `update wait-install`) | not opened (arista.com blocks automated fetches and the community site needs a login, 2026-12-07): everything below that cites it is known from the issue text and third-party reports only, so **unverified**, and the JSON layouts are reconstructed |
+| CISCO-CAT9K | Cisco Catalyst 9000 documentation and TAC pages (`show platform hardware fed switch active fwd-asic resource tcam utilization`, `show sdm prefer`, `FED_L3_ERRMSG-3-RSRC_ERR`), and a Cisco Live slide on miss behavior | not opened (cisco.com could not be fetched from the build host, 2026-12-07): everything below that cites it is known from the issue text only, so **unverified**, and both output layouts are reconstructed, including whether an adjacency row exists |
 | CISCO-NCS | Cisco IOS XR documentation for NCS 5500 and NCS 540 (`show controllers npu resources`, out-of-resource handling) | not opened (cisco.com was unreachable from the build host): everything below that cites it is known from the issue text and project notes only, so **unverified**, and the fixture layout is reconstructed |
 | NOTES | The project's scoping and field notes | not public, **unverified** |
 
@@ -146,6 +147,18 @@ The page UISP-ER could not be opened, so every row is **unverified**: the scope 
 | N6 | NetFlow sampling is punted through a policer (133 Mbit/s per NPU, 200 Mbit/s on fixed platforms), so volume from it is lossy. Related to G13. | CISCO-NCS: **unverified** | handled at `report`: with `NetFlowVolume` set, a warning (`netflow_lossy`). |
 | N7 | Reader: the CLI command. gNMI is unverified. | CISCO-NCS: **unverified** | handled: only `show controllers npu resources all`, with an optional `location NODE`, is ever sent; any other command is refused before the runner. gNMI is not built. |
 | N8 | Everything else: Jericho, Jericho+ and Jericho2 differences, the router's real resource names beyond those in N1, timing and software versions. | none | not built: no timing and no known-bad versions are declared, so none is claimed. |
+
+## Cisco Catalyst 9300/9400/9500 cases (C9)
+
+| ID | Case | Source | Handling |
+|---|---|---|---|
+| C9-1 | The default is in hardware. A prefix that the ASIC did not program is not reachable after `FED_L3_ERRMSG-3-RSRC_ERR`, per a TAC document; a Cisco Live slide says software fallback or drop. The two disagree. Related to G3. | CISCO-CAT9K: **unverified** | declared as `in_hw` and `drop`; the conflict is in the profile's default-policy reason, so every refusal and report shows it. Raising MaxRun needs the conflict settled by a lab or bench test. |
+| C9-2 | Capacity depends on the SDM template (`show sdm prefer`). A template change needs a reload. Related to G12. | CISCO-CAT9K: **unverified** | handled at `report`: `ParseSDM` reads the template name and route sizes, freeze details name the template, and `sdm_change_reload` warns when the operator says a change is planned (`Options.SDMChange`). |
+| C9-3 | Routes sit in an exact-match (EM) table that overflows into TCAM, not the reverse. | CISCO-CAT9K: **unverified** | handled at `report`: a TCAM at 80% or both IP Route Table rows together at 80% freeze (`route_table_full`); EM alone at 80% only warns (`em_overflowing`). Judged per ASIC; the reader gives the busiest ASIC's EM plus TCAM. |
+| C9-4 | IPv6 entries take twice the space of IPv4 entries (the `show sdm prefer` note). Related to G10. | CISCO-CAT9K: **unverified** | handled at `report`: the profile's cost is 1 per IPv4 and 2 per IPv6 route, and `ipv6_double_size` warns while IPv6 routes are present. |
+| C9-5 | Adjacency exhaustion blocks forwarding even with FIB space. Related to G8. | CISCO-CAT9K: **unverified** | handled at `report`: an Adjacency row at 80% freezes (`adjacency_full`). Whether the TCAM utilization output has such a row is unverified; without one, `adjacency_unread` warns and the operator checks adjacency by hand. |
+| C9-6 | A row with a zero maximum, used above its maximum, or no IP Route Table row at all is not safe to install into (G21, G23). | Design | handled at `report`: freezes (`table_unreadable`, `used_above_max`, `route_table_missing`); the reader gives unknown, never zero. |
+| C9-7 | Reader: CLI text. Only the two `show` commands are sent. | CISCO-CAT9K: **unverified** | handled: any other command is refused before the runner. Nothing writes config. A stack member other than `active` is not read. |
 
 ## Arista EOS cases (AR)
 
